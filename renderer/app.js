@@ -119,13 +119,12 @@ function makeColumns(format, widths, cards = false) {
     const cells = values.map((_, index) => `  <div style="${cardStyle}">Column ${index + 1}</div>`).join("\n");
     return `<div class="worksheet-columns" style="--grid-template: ${template}">\n${cells}\n</div>\n\n`;
   }
-  return `:::grid widths=${widths}${cards ? " cards" : ""}\n${values.map((_, index) => `:::cell\nColumn ${index + 1}`).join("\n")}\n:::\n\n`;
+  return window.HandoutSelectionConversion.grid(values.map((_, index) => `Column ${index + 1}`), `widths=${widths}`, cards) + '\n\n';
 }
 
-function replaceEditorSelection(text, caretOffset = text.length) {
+function replaceEditorSelection(text, caretOffset = text.length, range) {
   source.dispatchEvent(new Event('editor:before-edit'));
-  const start = source.selectionStart;
-  const end = source.selectionEnd;
+  const { start = source.selectionStart, end = source.selectionEnd } = range || {};
   source.setRangeText(text, start, end, "end");
   const caret = start + Math.max(0, Math.min(text.length, caretOffset));
   source.setSelectionRange(caret, caret);
@@ -149,10 +148,9 @@ function insertSnippet(text) {
 function makeTable(format, rows, columns) {
   if (format === "html") {
     const width = (100 / columns).toFixed(2);
-    const cols = Array.from({ length: columns }, () => `    <col style="width: ${width}%">`).join("\n");
-    const header = Array.from({ length: columns }, (_, index) => `      <th>Header ${index + 1}</th>`).join("\n");
-    const body = Array.from({ length: rows }, () => `    <tr>\n${Array.from({ length: columns }, () => "      <td></td>").join("\n")}\n    </tr>`).join("\n");
-    return `<table class="worksheet-table">\n  <colgroup>\n${cols}\n  </colgroup>\n  <thead>\n    <tr>\n${header}\n    </tr>\n  </thead>\n  <tbody>\n${body}\n  </tbody>\n</table>\n\n`;
+    const headers = Array.from({ length: columns }, (_, index) => `Header ${index + 1}`);
+    return window.HandoutClipboard.worksheetTable([headers, ...Array.from({ length: rows }, () => [])],
+      Array(columns).fill(width), escapeHtml) + '\n\n';
   }
   const header = `| ${Array.from({ length: columns }, (_, index) => `Header ${index + 1}`).join(" | ")} |`;
   const separator = `| ${Array.from({ length: columns }, () => "---").join(" | ")} |`;
@@ -183,7 +181,7 @@ function makeRubric(title, criteria) {
   return `## ${title.trim() || "Rubric"}\n\n| Criterion | Exceeds | Meets | Beginning |\n| --- | --- | --- | --- |\n${rows.length ? rows.join("\n") : "| Criterion 1 |  |  |  |"}\n\n`;
 }
 
-function openSnippetDialog(kind) {
+function openSnippetDialog(kind, selectionQuestion) {
   const original = source.value, documentPath = currentDocumentPath, slideMode = isSlideDocument();
   const start = source.selectionStart, end = source.selectionEnd;
   const overlay = document.createElement("div");
@@ -191,12 +189,13 @@ function openSnippetDialog(kind) {
   const close = () => { overlay.remove(); source.focus(); };
   const submit = event => {
     event.preventDefault();
-    if (source.disabled || source.value !== original || currentDocumentPath !== documentPath || isSlideDocument() !== slideMode) {
+    if (source.disabled || source.value !== original || currentDocumentPath !== documentPath || isSlideDocument() !== slideMode ||
+        (selectionQuestion && !selectionQuestion.isCurrent())) {
       close(); statusText.textContent = 'The document changed. Open Insert again.'; return;
     }
     source.setSelectionRange(start, end);
     const form = event.currentTarget;
-    const insert = text => insertSnippet((slideMode ? "\n" : "") + text);
+    const insert = text => selectionQuestion ? selectionQuestion.apply(text.trimEnd()) : insertSnippet((slideMode ? "\n" : "") + text);
     const format = slideMode ? 'markdown' : form.elements.format?.value;
     if (kind === "question") insert(makeQuestion(form.elements.type.value, form.elements.prompt.value, form.elements.points.value, form.elements.lines?.value, form.elements.content?.value || "", form.elements.correct?.value || "0", form.elements.answer?.value || ""));
     else if (kind === "rubric") insert(makeRubric(form.elements.title.value, form.elements.criteria.value));
@@ -232,10 +231,24 @@ function openSnippetDialog(kind) {
       form.querySelector('[data-question-field="true-false"]').hidden = type.value !== "true-false";
       overlay.querySelector("#question-guidance").textContent = isShort ? "Students receive writing lines. Add an optional teacher answer for the answer key." : isMultipleChoice ? "Enter one answer choice per line. Mark the correct answer with an asterisk (*)." : "Choose whether True or False is the correct answer.";
     };
+    if (selectionQuestion) {
+      const { prompt, choices } = selectionQuestion;
+      const content = form.elements.content;
+      form.querySelector('h2').textContent = 'Make multiple choice';
+      form.querySelector('[type="submit"]').textContent = 'Apply';
+      type.value = 'mc';
+      type.closest('label').hidden = true;
+      form.elements.prompt.value = prompt;
+      content.value = choices.join('\n');
+      const validateChoices = () => content.setCustomValidity(content.value.split('\n').filter(choice => choice.trim()).length >= 2
+        ? '' : 'Enter at least two answer choices.');
+      content.addEventListener('input', validateChoices);
+      validateChoices();
+    }
     type.addEventListener("change", updateQuestionFields);
     updateQuestionFields();
   }
-  form.querySelector("input, select, textarea")?.focus();
+  (selectionQuestion ? form.elements.prompt : form.querySelector("input, select, textarea"))?.focus();
 }
 
 function setupPanelControls() {
@@ -401,10 +414,18 @@ function answerMarkup(count, mode) {
   return `<div class="answer-lines">${Array.from({ length: total }, () => '<div class="answer-line"></div>').join("")}</div>`;
 }
 
-function inlineAnswerGroup(question, count) {
+function inlineAnswerGroup(question, count, renderInline) {
   const total = Math.max(1, Math.min(30, Number(count) || 1));
   const rest = Array.from({ length: total - 1 }, () => '<div class="answer-line"></div>').join("");
-  return `<div class="inline-answer-group"><div class="inline-answer-row"><span class="inline-question">${inlineMarkdown(question.trim())}</span><span class="inline-answer"></span></div>${rest ? `<div class="answer-lines inline-followups">${rest}</div>` : ""}</div>`;
+  return `<div class="inline-answer-group"><div class="inline-answer-row"><span class="inline-question">${renderInline(question.trim())}</span><span class="inline-answer"></span></div>${rest ? `<div class="answer-lines inline-followups">${rest}</div>` : ""}</div>`;
+}
+
+function expandAnswerLines(line, renderInline = inlineMarkdown) {
+  const trimmed = line.trim();
+  const inline = trimmed.match(/^(.+?)\s*\{\{lines:(\d+):inline\}\}$/);
+  if (inline && inline[1].trim()) return inlineAnswerGroup(inline[1], Number(inline[2]), renderInline);
+  const lines = trimmed.match(/^\{\{lines:(\d+)(?::(inline|new))?\}\}$/);
+  return lines ? answerMarkup(Number(lines[1]), lines[2]) : null;
 }
 
 function drawingSpaceMarkup(count, style = "blank") {
@@ -599,10 +620,18 @@ function parseBlocks(markdown, numbering = { questionNumber: 1 }, sourceOffset =
         bodyRows.push(lines[j++]);
       }
       function splitRow(str) {
-        const parts = str.split("|").map(part => part.trim());
-        if (parts.length && parts[0] === "") parts.shift();
-        if (parts.length && parts[parts.length - 1] === "") parts.pop();
-        return parts;
+        const parts = [];
+        let start = 0;
+        for (const match of str.matchAll(/(\\*)\|/g)) {
+          if (match[1].length % 2) continue;
+          const pipe = match.index + match[1].length;
+          parts.push(str.slice(start, pipe));
+          start = pipe + 1;
+        }
+        parts.push(str.slice(start));
+        if (parts.length && !parts[0].trim()) parts.shift();
+        if (parts.length && !parts.at(-1).trim()) parts.pop();
+        return parts.map(part => part.trim().replace(/\\\|/g, '|'));
       }
       const headers = splitRow(headerLine);
       const aligns = splitRow(sepLine).map(s => {
@@ -641,14 +670,8 @@ function parseBlocks(markdown, numbering = { questionNumber: 1 }, sourceOffset =
   const mdSource = outLines.join("\n");
   const customLines = mdSource.split("\n").map(line => {
     const trimmed = line.trim();
-    const inlineMatch = trimmed.match(/^(.+?)\s*\{\{lines:(\d+):inline\}\}\s*$/);
-    if (inlineMatch && inlineMatch[1].trim()) {
-      return inlineAnswerGroup(inlineMatch[1].trim(), Number(inlineMatch[2]));
-    }
-    if (/^\{\{lines:(\d+)(?::(inline|new))?\}\}$/.test(trimmed)) {
-      const match = trimmed.match(/^\{\{lines:(\d+)(?::(inline|new))?\}\}$/);
-      return answerMarkup(Number(match[1]), match[2] || undefined);
-    }
+    const answer = expandAnswerLines(line);
+    if (answer) return answer;
     if (/^\{\{space:(\d+)(?::(blank|box|dots))?\}\}$/.test(trimmed)) {
       const match = trimmed.match(/^\{\{space:(\d+)(?::(blank|box|dots))?\}\}$/);
       return drawingSpaceMarkup(Number(match[1]), match[2] || "blank");
@@ -794,7 +817,7 @@ function parseBlocks(markdown, numbering = { questionNumber: 1 }, sourceOffset =
         choices.forEach((choice, choiceIndex) => {
           const choiceHtml = inlineMarkdown(choice.content);
           const correctClass = (choice.isCorrect && showAnswers) ? " correct-answer" : "";
-          qHtml += `<li data-source-start="${choice.start}" data-source-end="${choice.end}" class="mc-choice${correctClass}" data-correct="${choice.isCorrect ? "true" : "false"}><span class="choice-letter">${String.fromCharCode(65 + choiceIndex)}.</span>${choiceHtml}</li>`;
+          qHtml += `<li data-source-start="${choice.start}" data-source-end="${choice.end}" class="mc-choice${correctClass}" data-correct="${choice.isCorrect ? "true" : "false"}"><span class="choice-letter">${String.fromCharCode(65 + choiceIndex)}.</span>${choiceHtml}</li>`;
         });
         qHtml += '</ul>';
       } else {
@@ -1332,9 +1355,228 @@ if (window.handoutDesktop) {
   });
   source.addEventListener("editor:content-loaded", resetEditorHistory);
   source.addEventListener("editor:programmatic-edit-complete", () => requestAnimationFrame(syncHighlight));
+
+  const selectionConversion = window.HandoutSelectionConversion;
+  const conversionDialog = document.querySelector('#convert-selection');
+  const conversionForm = conversionDialog.querySelector('form');
+  const conversionPreview = conversionDialog.querySelector('.selection-preview');
+  const conversionApply = conversionForm.querySelector('[type="submit"]');
+  const conversionFields = conversionForm.elements;
+  const conversionLineLabel = conversionDialog.querySelector('#conversion-line-label');
+  const conversionWidthHint = conversionDialog.querySelector('#conversion-width-hint');
+  const conversionMarkdown = window.markdownit({ html: false }).disable('image');
+  const renderConversionInline = value => conversionMarkdown.renderInline(value);
+  let conversionTarget, convertedText;
+
+  function selectedValues() {
+    return { ...editorSnapshot(), direction: source.selectionDirection, path: activePath };
+  }
+
+  function selectionIsCurrent(target) {
+    return target && !source.disabled && target.path === activePath && target.value === source.value;
+  }
+
+  function focusSelectedValues(target) {
+    source.focus({ preventScroll: true });
+    source.setSelectionRange(target.selectionStart, target.selectionEnd, target.direction);
+    source.scrollTop = target.scrollTop;
+    source.scrollLeft = target.scrollLeft;
+  }
+
+  function updateConversionPreview() {
+    const { format, split, firstRowHeader, heading, columns, numbered, answerLines, inlineAnswer, columnWidths, cards, spaceType } = conversionFields;
+    const showTable = format.value === 'table', showLayout = format.value === 'layout', showQuestions = format.value === 'questions';
+    const showPanels = format.value === 'panels', showSpace = format.value === 'space';
+    const rows = showPanels || showSpace ? [] : selectionConversion.values(conversionTarget.selected, split.value);
+    const columnCount = rows.reduce((max, row) => Math.max(max, row.length), 1);
+    const showWidths = showTable && !conversionTarget.slideMode && columnCount > 1;
+    const hasWidths = showWidths && columnWidths.value.trim();
+    const widths = hasWidths ? selectionConversion.columnPercentages(columnWidths.value, columnCount) : null;
+    const invalidWidths = Boolean(hasWidths && !widths);
+    split.closest('label').hidden = showPanels || showSpace;
+    firstRowHeader.closest('label').hidden = !showTable;
+    heading.closest('label').hidden = !showTable || firstRowHeader.checked || columnCount > 1;
+    columnWidths.closest('label').hidden = !showWidths;
+    if (showWidths) {
+      columnWidths.placeholder = Array.from({ length: columnCount }, (_, index) => index ? '1' : '2').join(', ');
+      columnWidths.setAttribute('aria-invalid', String(invalidWidths));
+      const hint = invalidWidths
+        ? `Enter ${columnCount} positive ratios or ${columnCount} percentages that add to 100%.`
+        : 'Leave blank for Markdown. Enter ratios or percentages for an HTML table.';
+      if (conversionWidthHint.textContent !== hint) conversionWidthHint.textContent = hint;
+    }
+    columns.closest('label').hidden = !showLayout && !showPanels;
+    numbered.closest('label').hidden = !showLayout;
+    cards.closest('label').hidden = !showPanels;
+    const availableColumns = [...columns.options].filter(option => {
+      option.disabled = showPanels && (Number(option.value) > conversionTarget.paragraphs.length || (!cards.checked && option.value === '1'));
+      return !option.disabled;
+    });
+    columns.disabled = !availableColumns.length;
+    if (availableColumns.length && (!columns.value || columns.selectedOptions[0].disabled)) columns.value = availableColumns.at(-1).value;
+    spaceType.closest('label').hidden = !showSpace;
+    inlineAnswer.closest('label').hidden = !showQuestions;
+    answerLines.closest('label').hidden = answerLines.disabled = !showQuestions && !showSpace;
+    conversionLineLabel.textContent = showSpace ? 'Height in lines' : 'Answer lines per question';
+
+    const groups = showPanels && !columns.disabled ? selectionConversion.paragraphGroups(conversionTarget.paragraphs, Number(columns.value), cards.checked) : [];
+    if (showPanels) convertedText = groups.map(cells => selectionConversion.grid(cells, `columns=${cells.length}`, cards.checked)).join('\n\n');
+    else if (showSpace) convertedText = selectionConversion.responseSpace(spaceType.value, answerLines.valueAsNumber);
+    else convertedText = selectionConversion.build(rows, { format: format.value, firstRowHeader: firstRowHeader.checked,
+      heading: heading.value, columns: columns.value, numbered: numbered.checked, answerLines: answerLines.valueAsNumber,
+      inlineAnswer: inlineAnswer.checked, columnWidths: widths, renderCell: renderConversionInline });
+    conversionApply.disabled = !convertedText || invalidWidths;
+    conversionPreview.toggleAttribute('data-layout', showLayout);
+    conversionPreview.style.setProperty('--list-columns', columns.value);
+    const content = convertedText.replace(/^:::[^\n]*\n|\n:::$/g, '');
+    if (!convertedText) {
+      conversionPreview.textContent = showPanels ? 'Select at least two paragraphs for columns, or choose a card.' :
+        !answerLines.validity.valid ? 'Enter 1 to 30 lines.' : 'No values to convert.';
+    } else if (widths) conversionPreview.innerHTML = convertedText;
+    else if (showPanels) conversionPreview.innerHTML = groups.map(cells =>
+      `<div class="selection-panels${cards.checked ? ' cards' : ''}" style="--panel-columns:${cells.length}">` +
+      cells.map(cell => `<div>${conversionMarkdown.render(cell)}</div>`).join('') + '</div>').join('');
+    else if (showSpace) conversionPreview.innerHTML = expandAnswerLines(convertedText) ?? drawingSpaceMarkup(answerLines.valueAsNumber, spaceType.value);
+    else if (showQuestions) {
+      conversionPreview.innerHTML = convertedText.split('\n\n').map(part =>
+        expandAnswerLines(part, renderConversionInline) ?? conversionMarkdown.render(part)).join('');
+    } else conversionPreview.innerHTML = conversionMarkdown.render(content);
+    if (format.value === 'checklist') conversionPreview.querySelector('ul')?.classList.add('checklist');
+    for (const link of conversionPreview.querySelectorAll('a')) link.removeAttribute('href');
+  }
+
+  function selectedContent(target, { block = true } = {}) {
+    if (!selectionIsCurrent(target) || document.querySelector('dialog[open], .app-dialog-overlay')) return;
+    const { value, selectionStart: start, selectionEnd: end } = target;
+    const selected = value.slice(start, end);
+    if (!selected.trim()) { statusText.textContent = 'Highlight values in the Markdown editor to convert them.'; return; }
+
+    let bodyStart = 0;
+    try { bodyStart = window.HandoutDocumentSettings.split(value).end; }
+    catch { statusText.textContent = 'Close the document settings block before converting values.'; return; }
+    const firstLine = value.slice(bodyStart, start).split('\n').length - 1;
+    const lastLine = value.slice(bodyStart, end - 1).split('\n').length - 1;
+    const body = value.slice(bodyStart);
+    const lines = body.split('\n');
+    const crossesBoundary = lines.slice(firstLine, lastLine + 1).some(line => line.trimStart().startsWith(':::') || line.trim() === '---');
+    const fences = conversionMarkdown.parse(body, {}).filter(token => token.type === 'fence');
+    const inCode = fences.some(({ map: [from, to] }) => from <= lastLine && firstLine < to);
+    for (const { map: [from, to] } of fences) lines.fill('', from, to);
+    // These blocks use a closing ::: line that a generated block could close early.
+    const protectedBlock = /^\s*:::(?:notes|question|answer|checklist|list|wrap|footer|text)(?:\s|$)/;
+    const precedingMarker = lines.slice(0, firstLine).findLast(line => protectedBlock.test(line) || /^\s*:::\s*$/.test(line));
+    if (start < bodyStart || crossesBoundary || inCode || (block && protectedBlock.test(precedingMarker || ''))) {
+      statusText.textContent = 'Highlight values in regular document or slide content.';
+      return;
+    }
+
+    return selected;
+  }
+
+  function openSelectionConversion(target = selectedValues(), format = 'bulleted') {
+    const selected = selectedContent(target);
+    if (!selected) return;
+    const slideMode = isSlideDocument();
+    const paragraphs = selectionConversion.paragraphs(selected);
+    conversionTarget = { ...target, selected, slideMode, paragraphs };
+    conversionForm.reset();
+    for (const option of conversionFields.format.options) {
+      option.hidden = option.disabled = option.value === 'layout' ? !slideMode : slideMode && ['questions', 'space'].includes(option.value);
+    }
+    conversionFields.format.value = format;
+    conversionFields.split.value = selectionConversion.splitFor(selected);
+    conversionFields.cards.checked = paragraphs.length === 1;
+    updateConversionPreview();
+    conversionDialog.showModal();
+  }
+
+  function applySelectionMarkup(target, text, below = false) {
+    if (!selectionIsCurrent(target)) {
+      statusText.textContent = 'The document changed. Highlight the values again.';
+      return;
+    }
+    focusSelectedValues(target);
+    const { value } = target;
+    let { selectionStart: start, selectionEnd: end } = target;
+    if (below) {
+      const lineEnd = value.indexOf('\n', end - 1);
+      start = end = lineEnd < 0 ? value.length : lineEnd;
+    }
+    const markup = selectionConversion.replacement(value, start, end, text);
+    if (markup !== value.slice(start, end)) replaceEditorSelection(markup, markup.length, { start, end });
+  }
+
+  function closeSelectionConversion(apply = false) {
+    const target = conversionTarget;
+    conversionTarget = null;
+    conversionDialog.close();
+    if (apply) applySelectionMarkup(target, convertedText, conversionFields.format.value === 'space');
+    else if (selectionIsCurrent(target)) focusSelectedValues(target);
+  }
+
+  function makeMultipleChoice(target) {
+    const selected = selectedContent(target);
+    if (!selected) return;
+    focusSelectedValues(target);
+    openSnippetDialog('question', { ...selectionConversion.multipleChoice(selected),
+      isCurrent: () => selectionIsCurrent(target), apply: text => applySelectionMarkup(target, text) });
+  }
+
+  function linkSelection(target, open) {
+    if (!selectedContent(target, { block: false })) return;
+    focusSelectedValues(target);
+    open(() => selectionIsCurrent(target));
+  }
+
+  conversionForm.addEventListener('input', updateConversionPreview);
+  conversionForm.addEventListener('submit', event => {
+    event.preventDefault();
+    if (!conversionApply.disabled) closeSelectionConversion(true);
+  });
+  conversionDialog.addEventListener('cancel', event => { event.preventDefault(); closeSelectionConversion(); });
+  for (const button of conversionDialog.querySelectorAll('button[type="button"]')) {
+    button.addEventListener('click', () => closeSelectionConversion());
+  }
+
+  let contextSelection;
+  source.addEventListener('pointerdown', event => {
+    const contextClick = event.button === 2 || (desktop.platform === 'darwin' && event.button === 0 && event.ctrlKey);
+    contextSelection = contextClick ? selectedValues() : null;
+  });
+  source.addEventListener('contextmenu', event => {
+    // Keep the highlighted range if a secondary click moves the caret first.
+    const target = selectionIsCurrent(contextSelection) ? contextSelection : selectedValues();
+    contextSelection = null;
+    if (!selectionIsCurrent(target) || !target.value.slice(target.selectionStart, target.selectionEnd).trim()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const restore = () => { if (selectionIsCurrent(target)) focusSelectedValues(target); };
+    const slides = isSlideDocument();
+    const modifier = desktop.platform === 'darwin' ? '⌘' : 'Ctrl+';
+    const convert = (label, format, key) => [label, () => openSelectionConversion(target, format), key && modifier + key];
+    showBrowserMenu([
+      convert('Convert to list…', 'bulleted', 'L'),
+      convert('Convert to table…', 'table', 'T'),
+      ...(slides ? [] : [convert('Convert to questions…', 'questions'), ['Make multiple choice…', () => makeMultipleChoice(target)]]),
+      ['Convert selection…', () => openSelectionConversion(target)],
+      null,
+      convert('Create columns or cards…', 'panels'),
+      ...(slides ? [] : [convert('Add writing or drawing space below…', 'space')]),
+      null,
+      ['Link to a web page…', () => linkSelection(target, internalLinks.openWeb), modifier + 'K'],
+      [slides ? 'Link to slide…' : 'Link to heading…', () => linkSelection(target, internalLinks.open)]
+    ], event, restore);
+  });
+
   source.addEventListener("keydown", event => {
+    contextSelection = null;
     const key = event.key.toLowerCase();
     if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    if (!event.shiftKey && !event.isComposing && (key === 'l' || key === 't')) {
+      event.preventDefault();
+      if (!event.repeat) openSelectionConversion(selectedValues(), key === 'l' ? 'bulleted' : 'table');
+      return;
+    }
     if (["z", "y"].includes(key)) {
       event.preventDefault();
       if (key === "y" || event.shiftKey) redoEditorChange();
@@ -2203,17 +2445,40 @@ if (window.handoutDesktop) {
     showBrowserMenu([['New handout', () => createInline(node.path, 'file')], ['New folder', () => createInline(node.path, 'folder')],
       ...(node.path !== folder.path ? [['Move to…', () => chooseMoveFolder({ ...node, type: 'folder' })]] : []), ...externalActions({ ...node, type: 'folder' })], event);
   }
-  function showBrowserMenu(actions, event) {
-    document.querySelector('.image-context-menu')?.remove();
+  let closeBrowserMenu;
+  function showBrowserMenu(actions, event, restoreFocus) {
+    closeBrowserMenu?.();
     const menu = document.createElement('div'); menu.className = 'image-context-menu'; menu.setAttribute('role', 'menu');
-    const close = () => { menu.remove(); window.removeEventListener('pointerdown', outside); window.removeEventListener('keydown', escape); };
+    const close = () => {
+      menu.remove(); window.removeEventListener('pointerdown', outside); window.removeEventListener('keydown', escape);
+      if (closeBrowserMenu === close) closeBrowserMenu = null;
+    };
+    closeBrowserMenu = close;
     const outside = e => { if (!menu.contains(e.target)) close(); };
-    const escape = e => { if (e.key === 'Escape') close(); };
-    for (const [label, action] of actions) { const button = document.createElement('button'); button.textContent = label; button.type = 'button'; button.addEventListener('click', () => { close(); action(); }); menu.append(button); }
+    const escape = e => { if (e.key === 'Escape') { close(); restoreFocus?.(); } };
+    const buttons = [];
+    for (const item of actions) {
+      if (!item) { menu.append(document.createElement('hr')); continue; }
+      const [label, action, shortcut] = item;
+      const button = document.createElement('button'); button.textContent = label; button.type = 'button';
+      if (shortcut) {
+        const hint = document.createElement('span'); hint.className = 'context-menu-shortcut'; hint.textContent = shortcut;
+        hint.setAttribute('aria-hidden', 'true'); button.append(hint);
+        button.setAttribute('aria-keyshortcuts', shortcut.replace(/^⌘/, 'Meta+').replace(/^Ctrl\+/, 'Control+'));
+      }
+      button.addEventListener('click', () => { close(); action(); }); menu.append(button); buttons.push(button);
+    }
     menu.addEventListener('click', event => event.stopPropagation());
-    menu.addEventListener('keydown', event => { event.stopPropagation(); if(event.key==='Escape') { close(); event.preventDefault(); } });
+    menu.addEventListener('keydown', event => {
+      event.stopPropagation();
+      if (event.key === 'Escape') { escape(event); event.preventDefault(); return; }
+      const index = buttons.indexOf(document.activeElement);
+      const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: buttons.length - 1 }[event.key];
+      if (next === undefined) return;
+      event.preventDefault(); buttons[(next + buttons.length) % buttons.length]?.focus();
+    });
     (event.target.closest('dialog[open]') || document.body).append(menu); menu.style.left = `${Math.max(0, Math.min(event.clientX, innerWidth - menu.offsetWidth - 8))}px`; menu.style.top = `${Math.max(0, Math.min(event.clientY, innerHeight - menu.offsetHeight - 8))}px`;
-    window.addEventListener('pointerdown', outside); window.addEventListener('keydown', escape); menu.firstChild.focus();
+    window.addEventListener('pointerdown', outside); window.addEventListener('keydown', escape); buttons[0]?.focus();
   }
   function createInline(parent, type) {
     browserSearch.value = ''; expandedFolders.set(parent, true); drawTree();
@@ -2789,6 +3054,7 @@ if (window.handoutDesktop) {
     }
     if (command === 'new-slides') return makeUntitledSlides();
     if (command === 'insert-content') return insertContent(payload);
+    if (command === 'convert-selection') return openSelectionConversion();
     if (command === 'export-pptx') return exportSlidesPowerPoint();
     if (command === 'present-slides') return slideStudio.present();
     if (command === 'exit-presentation') return handoutPresenter.active ? handoutPresenter.stop() : slideStudio.stopPresentation();

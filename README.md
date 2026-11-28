@@ -354,6 +354,35 @@ HTML layout is specific to handouts. In slides, content blocks go into the
 selected slide; image and link commands use the editor's selection. Insertions
 support Undo and unsaved-work recovery.
 
+Highlight values in the Markdown editor and choose **Edit → Convert Selection…**
+or right-click the selection. Press **Ctrl+L** to open the list preview or
+**Ctrl+T** to open the table preview, using **Cmd+L** or **Cmd+T** on macOS.
+Choose a bulleted list, numbered list, checklist, or table. Slide decks also
+offer **List layout** with up to four columns. Review the preview and adjust
+**Split by** if needed. **Apply** replaces the selection in a single Undo step.
+
+The editor's right-click menu opens the list and table previews directly and
+also offers these actions:
+
+- **Create columns or cards…** separates paragraphs at blank lines. Choose the
+  number of columns or draw a box around each paragraph to make cards.
+- **Link to a web page…**, **Link to heading…**, or **Link to slide…** uses the
+  selected text as the link label.
+- In handouts, **Convert to questions…** opens the answer-line preview. **Make
+  multiple choice…** uses the first selected line as the prompt and the next
+  lines as editable choices. Add an asterisk after a correct choice for the
+  answer key.
+- In handouts, **Add writing or drawing space below…** adds writing lines, a blank
+  area, a box, or a dot grid after the last selected line.
+
+- For a table, put one row per line and separate its fields with tabs, commas,
+  or semicolons. Enable **First row is header** if the selection includes headings.
+  In a handout, enter column widths as ratios (`2, 1`) or percentages (`60%, 40%`)
+  to generate an HTML table. Leave the field blank for a Markdown table.
+- In a handout, choose **Questions with answer lines** to make one prompt per
+  value. Set the number of lines and choose whether the first line starts beside
+  the prompt. Any remaining answer lines go below it.
+
 Use **Insert → Link to Heading…** (or **Link to Slide…** for slides) to insert a link to a
 heading or slide in the current document. For example, `[Practice](#practice)`
 jumps to `## Practice`. Click internal links normally in preview or presentation.

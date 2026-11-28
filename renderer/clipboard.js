@@ -1,24 +1,44 @@
 /* Local clipboard conversion. No pasted HTML is inserted into the document. */
 (function (root) {
-  function delimited(text, delimiter = '\t') {
+  function delimited(text, delimiter = '\t', { trim = false } = {}) {
     const rows = [[]]; let value = '', quoted = false;
     text = text.replace(/\r\n?/g, '\n');
+    const field = () => trim ? value.trim() : value;
     for (let i = 0; i < text.length; i++) {
       const c = text[i];
-      if (c === '"' && (quoted || !value)) { if (quoted && text[i + 1] === '"') { value += '"'; i++; } else quoted = !quoted; }
-      else if (!quoted && (c === delimiter || c === '\n')) { rows[rows.length - 1].push(value); value = ''; if (c === '\n') rows.push([]); }
+      if (quoted && c === '"') {
+        if (text[i + 1] === '"') { value += '"'; i++; }
+        else quoted = false;
+      } else if (c === '"' && !field() && text.indexOf('"', i + 1) !== -1) {
+        quoted = true;
+      } else if (!quoted && (c === delimiter || c === '\n')) {
+        rows.at(-1).push(field()); value = '';
+        if (c === '\n') rows.push([]);
+      }
       else value += c;
     }
-    rows[rows.length - 1].push(value);
+    rows.at(-1).push(field());
     if (rows.length > 1 && rows.at(-1).length === 1 && !rows.at(-1)[0]) rows.pop();
     return rows;
   }
   const escape = text => text.replace(/([\\`*_{}\[\]<>])/g, '\\$1');
-  function table(rows) {
+  function table(rows, { preserveMarkdown = false } = {}) {
     if (!rows.length) return '';
-    const width = Math.max(...rows.map(row => row.length));
-    const line = row => '| ' + Array.from({ length: width }, (_, i) => escape(String(row[i] ?? '')).replace(/\|/g, '\\|').replace(/\n/g, '<br>')).join(' | ') + ' |';
+    const width = rows.reduce((max, row) => Math.max(max, row.length), 0);
+    const cell = value => {
+      const text = String(value ?? '');
+      return (preserveMarkdown ? text : escape(text))
+        .replace(/(\\*)\|/g, (match, slashes) => slashes.length % 2 ? match : `${slashes}\\|`)
+        .replace(/\n/g, '<br>');
+    };
+    const line = row => '| ' + Array.from({ length: width }, (_, i) => cell(row[i])).join(' | ') + ' |';
     return [line(rows[0]), line(Array(width).fill('---')), ...rows.slice(1).map(line)].join('\n');
+  }
+  function worksheetTable([headers, ...rows], widths, renderCell) {
+    const columns = widths.map(width => `    <col style="width: ${width}%">`).join('\n');
+    const row = (cells, tag) => `    <tr>\n${widths.map((_, index) =>
+      `      <${tag}>${renderCell(cells[index] ?? '')}</${tag}>`).join('\n')}\n    </tr>`;
+    return `<table class="worksheet-table">\n  <colgroup>\n${columns}\n  </colgroup>\n  <thead>\n${row(headers, 'th')}\n  </thead>\n  <tbody>\n${rows.map(cells => row(cells, 'td')).join('\n')}\n  </tbody>\n</table>`;
   }
   function htmlToMarkdown(html) {
     const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -40,6 +60,6 @@
     }
     return walk(doc.body).replace(/\n{3,}/g, '\n\n').trim();
   }
-  const api = { delimited, table, htmlToMarkdown };
+  const api = { delimited, table, worksheetTable, htmlToMarkdown };
   if (typeof module === 'object') module.exports = api; else root.HandoutClipboard = api;
 })(typeof window === 'object' ? window : globalThis);

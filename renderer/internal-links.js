@@ -46,12 +46,14 @@
     let id; try { id = decodeURIComponent(href.slice(1)); } catch { return null; }
     return list.find(target => target.id === id) || (/^slide-[1-9]\d*$/.test(id) ? list.find(target => target.slideIndex === Number(id.slice(6)) - 1) : null) || null;
   }
-  function markup(label, id) { return `[${String(label).replace(/[\\\[\]]/g, '\\$&').replace(/[\r\n]+/g, ' ')}](#${encodeURIComponent(id)})`; }
+  const singleLine = text => String(text).replace(/[\r\n]+/g, ' ');
+  const escapeLabel = label => singleLine(label).replace(/[\\\[\]]/g, '\\$&');
+  function markup(label, id) { return `[${escapeLabel(label)}](#${encodeURIComponent(id)})`; }
   function webMarkup(label, address) {
     let url;
     try { url = new URL(address.trim()); } catch { throw Error('Enter a full web address starting with https:// or http://.'); }
     if (!['https:', 'http:'].includes(url.protocol)) throw Error('Use an https:// or http:// web address.');
-    return `[${String(label).replace(/[\\\[\]]/g, '\\$&').replace(/[\r\n]+/g, ' ')}](${url.href.replace(/[()]/g, character => character === '(' ? '%28' : '%29')})`;
+    return `[${escapeLabel(label)}](${url.href.replace(/[()]/g, character => character === '(' ? '%28' : '%29')})`;
   }
 
   function mount({ source, preview, previewPanel, slideStudio, edit, refresh, status }) {
@@ -66,7 +68,7 @@
         if (target) heading.id = target.id;
       }
     }
-    trigger.onclick = () => {
+    function open(isCurrent) {
       if (source.disabled) return;
       const destinations = list(), start = source.selectionStart, end = source.selectionEnd, original = source.value;
       if (!destinations.length) { status.textContent = 'Add a heading before linking within this document.'; return; }
@@ -75,27 +77,28 @@
       form.innerHTML = '<header><strong>Link within this document</strong></header><label>Destination<select aria-label="Link destination"></select></label><label>Link text<input aria-label="Link text" required></label><p>Click internal links to jump in preview or presentation. Renaming a heading changes its link address.</p><footer><button type="button" class="button secondary">Cancel</button><button type="submit" class="button primary">Insert link</button></footer>';
       const select = form.querySelector('select'), input = form.querySelector('input');
       for (const target of destinations) { const option = document.createElement('option'); option.value = target.id; option.textContent = `${target.slideIndex !== undefined ? `Slide ${target.slideIndex + 1}: ` : ''}${target.title}`; select.append(option); }
-      const selectedText = original.slice(start, end); input.value = selectedText || destinations[0].title;
+      const selectedText = singleLine(original.slice(start, end)); input.value = selectedText || destinations[0].title;
       select.onchange = () => { if (!selectedText) input.value = destinations.find(target => target.id === select.value).title; };
       const close = () => { overlay.remove(); window.removeEventListener('keydown', escape); source.focus({ preventScroll: true }); };
       const escape = event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } };
       form.querySelector('button[type="button"]').onclick = close;
-      form.onsubmit = event => { event.preventDefault(); if (source.value !== original) { close(); status.textContent = 'The document changed. Choose the link destination again.'; return; } const text = markup(input.value, select.value); close(); source.setSelectionRange(start, end); edit(text, 0); refresh(); };
+      form.onsubmit = event => { event.preventDefault(); if (source.disabled || source.value !== original || isCurrent?.() === false) { close(); status.textContent = 'The document changed. Choose the link destination again.'; return; } const text = markup(input.value, select.value); close(); source.setSelectionRange(start, end); edit(text, 0); refresh(); };
       overlay.append(form); document.body.append(overlay); window.addEventListener('keydown', escape); select.focus();
-    };
-    function openWeb() {
+    }
+    trigger.onclick = () => open();
+    function openWeb(isCurrent) {
       if (source.disabled) return;
       const start = source.selectionStart, end = source.selectionEnd, original = source.value;
       const overlay = document.createElement('div'); overlay.className = 'app-dialog-overlay';
       const form = document.createElement('form'); form.className = 'image-rename-dialog'; form.setAttribute('role', 'dialog'); form.setAttribute('aria-modal', 'true'); form.setAttribute('aria-label', 'Insert link');
       form.innerHTML = '<header><strong>Insert link</strong></header><label>Link text<input name="label" aria-label="Link text" required></label><label>Web address<input name="address" aria-label="Web address" placeholder="https://example.com" required></label><p class="image-rename-error" role="alert"></p><footer><button type="button" class="button secondary">Cancel</button><button type="submit" class="button primary">Insert link</button></footer>';
-      form.elements.label.value = original.slice(start, end);
+      form.elements.label.value = singleLine(original.slice(start, end));
       const close = () => { overlay.remove(); window.removeEventListener('keydown', escape); source.focus({ preventScroll: true }); };
       const escape = event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } };
       form.querySelector('button[type="button"]').onclick = close;
       form.onsubmit = event => {
         event.preventDefault();
-        if (source.disabled || source.value !== original) { close(); status.textContent = 'The document changed. Open Insert again.'; return; }
+        if (source.disabled || source.value !== original || isCurrent?.() === false) { close(); status.textContent = 'The document changed. Open Insert again.'; return; }
         try { const text = webMarkup(form.elements.label.value, form.elements.address.value); close(); source.setSelectionRange(start, end); edit(text); refresh(); }
         catch (error) { form.querySelector('[role="alert"]').textContent = error.message; }
       };
@@ -110,7 +113,7 @@
       const node = [...preview.querySelectorAll('[id]')].find(node => node.id === target.id);
       if (node) { previewPanel.scrollTop += node.getBoundingClientRect().top - previewPanel.getBoundingClientRect().top - document.querySelector('.preview-heading').offsetHeight - 8; node.tabIndex = -1; node.focus({ preventScroll: true }); }
     }, true);
-    return { assignAnchors, open: () => trigger.onclick(), openWeb };
+    return { assignAnchors, open, openWeb };
   }
   return { slug, targets, resolve, markup, webMarkup, mount };
 });

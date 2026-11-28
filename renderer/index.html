@@ -6,10 +6,48 @@
   <main class="workspace">
     <aside class="file-panel"><div class="panel-heading"><label>Handout files</label><span id="folder-name">No folder</span><button class="panel-toggle" data-panel="file" type="button" aria-label="Collapse handout files">Hide</button></div><div id="file-tree" class="file-tree"><p class="empty-tree">Choose a folder to begin.</p></div></aside>
     <div class="panel-divider" data-divider="file" role="separator" aria-label="Resize handout files panel" tabindex="0"></div>
-    <section class="editor-panel"><div class="panel-heading"><label for="source">Markdown</label><span id="status">No file open</span><button id="document-settings-button" class="document-settings-trigger" type="button" aria-label="Document settings" title="Edit document settings and lesson info">Settings…</button><button class="panel-toggle" data-panel="editor" type="button" aria-label="Collapse Markdown editor">Hide</button></div><textarea id="source" wrap="off" spellcheck="true" aria-label="Markdown editor"></textarea></section>
+    <section class="editor-panel"><div class="panel-heading"><label for="source">Markdown</label><span id="status">No file open</span><button id="document-settings-button" class="document-settings-trigger" type="button" aria-label="Document settings" title="Edit document settings and lesson info">Settings…</button><button class="panel-toggle" data-panel="editor" type="button" aria-label="Collapse Markdown editor">Hide</button></div><textarea id="source" wrap="off" spellcheck="true" aria-label="Markdown editor" aria-keyshortcuts="Control+L Control+T Meta+L Meta+T"></textarea></section>
     <div class="panel-divider" data-divider="editor" role="separator" aria-label="Resize Markdown editor panel" tabindex="0"></div>
     <section class="preview-panel"><div class="preview-heading"><span>Print preview</span><span id="page-count">0 pages</span><button id="present-handout" type="button" title="Present this handout fullscreen">Present</button></div><div id="preview" aria-live="polite"></div></section>
   </main>
+  <dialog id="convert-selection" class="app-dialog snippet-dialog selection-dialog" aria-labelledby="convert-selection-title">
+    <form>
+      <header><h2 id="convert-selection-title">Convert selection</h2><button type="button" class="app-dialog-close" aria-label="Close">×</button></header>
+      <div class="form-grid">
+        <label>Convert to<select name="format" autofocus>
+          <option value="bulleted">Bulleted list</option><option value="numbered">Numbered list</option>
+          <option value="checklist">Checklist</option><option value="table">Table</option>
+          <option value="questions">Questions with answer lines</option>
+          <option value="panels">Columns or cards</option>
+          <option value="space">Writing or drawing space below</option>
+          <option value="layout">List layout</option>
+        </select></label>
+        <label>Split by<select name="split">
+          <option value="lines">Lines</option><option value="commas">Commas</option>
+          <option value="tabs">Tabs</option><option value="semicolons">Semicolons</option>
+        </select></label>
+        <label class="checkbox-field" hidden><input name="firstRowHeader" type="checkbox"> First row is header</label>
+        <label hidden>Column heading<input name="heading" value="Item"></label>
+        <label class="form-wide" hidden><span id="conversion-width-label">Column widths</span>
+          <input name="columnWidths" aria-labelledby="conversion-width-label" aria-describedby="conversion-width-hint">
+          <span id="conversion-width-hint" class="field-hint" role="status"></span>
+        </label>
+        <label hidden><span id="conversion-line-label">Answer lines per question</span><input name="answerLines" type="number" min="1" max="30" value="3" required disabled></label>
+        <label class="checkbox-field" hidden><input name="inlineAnswer" type="checkbox"> Start on the question line</label>
+        <label hidden>Space type<select name="spaceType">
+          <option value="lines">Writing lines</option><option value="blank">Blank drawing space</option>
+          <option value="box">Drawing box</option><option value="dots">Dot grid</option>
+        </select></label>
+        <label hidden>Columns<select name="columns">
+          <option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option>
+        </select></label>
+        <label class="checkbox-field" hidden><input name="numbered" type="checkbox"> Number items</label>
+        <label class="checkbox-field" hidden><input name="cards" type="checkbox"> Draw a box around each paragraph</label>
+      </div>
+      <div class="selection-preview" role="region" aria-label="Conversion preview" tabindex="0"></div>
+      <footer><button type="button" class="button secondary selection-cancel">Cancel</button><button type="submit" class="button primary">Apply</button></footer>
+    </form>
+  </dialog>
   <input id="file-input" type="file" accept=".md,.markdown,text/markdown" hidden><input id="folder-input" type="file" webkitdirectory multiple hidden>
-  <script src="../node_modules/qrcode-generator/dist/qrcode.js"></script><script src="qr-block.js"></script><script src="checklist-block.js"></script><script src="media-sizing.js"></script><script src="vendor/markdown-it.min.js"></script><script src="vendor/yaml.min.js"></script><script src="clipboard.js"></script><script src="video-block.js"></script><script src="internal-links.js"></script><script src="slides.js"></script><script src="slides-view.js"></script><script src="handout-starter.js"></script><script src="handout-settings.js"></script><script src="document-settings.js"></script><script src="handout-presentation.js"></script><script src="insert-menu.js"></script><script src="app.js"></script>
+  <script src="../node_modules/qrcode-generator/dist/qrcode.js"></script><script src="qr-block.js"></script><script src="checklist-block.js"></script><script src="media-sizing.js"></script><script src="vendor/markdown-it.min.js"></script><script src="vendor/yaml.min.js"></script><script src="clipboard.js"></script><script src="selection-conversion.js"></script><script src="video-block.js"></script><script src="internal-links.js"></script><script src="slides.js"></script><script src="slides-view.js"></script><script src="handout-starter.js"></script><script src="handout-settings.js"></script><script src="document-settings.js"></script><script src="handout-presentation.js"></script><script src="insert-menu.js"></script><script src="app.js"></script>
 </body></html>

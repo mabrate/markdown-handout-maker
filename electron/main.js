@@ -80,7 +80,12 @@ async function refreshApplicationMenu() {
       { label: 'Print…', accelerator: 'CmdOrCtrl+P', click: () => sendMenuCommand('print') },
       { type: 'separator' }, ...(process.platform === 'darwin' ? [{ role: 'close' }] : [{ role: 'quit' }])
     ] },
-    { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }, { type: 'separator' }, { label: 'Find…', accelerator: 'CmdOrCtrl+F', click: () => sendMenuCommand('find') }] },
+    { label: 'Edit', submenu: [
+      { role: 'undo' }, { role: 'redo' }, { type: 'separator' },
+      { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }, { type: 'separator' },
+      { id: 'edit-convert-selection', label: 'Convert Selection…', enabled: documentContext.hasDocument, click: () => sendMenuCommand('convert-selection') },
+      { label: 'Find…', accelerator: 'CmdOrCtrl+F', click: () => sendMenuCommand('find') }
+    ] },
     { label: 'Insert', submenu: insertMenu.build({ mode: documentMode, ...documentContext }, sendMenuCommand) },
     { label: 'View', submenu: [
       { label: 'Toggle Answers', enabled: documentMode !== 'slides', click: () => sendMenuCommand('toggle-answers') },
