@@ -32,10 +32,12 @@ const { pathToFileURL } = require('url');
     await page.locator('#preview').getByText('Unsaved observation.', { exact: true }).waitFor();
     await page.locator('#preview img').click();
     await page.getByLabel('Handout settings', { exact: true }).waitFor();
-    const before = await page.evaluate(() => {
+    const before = await page.evaluate(async () => {
       const workspace = document.querySelector('.workspace'), source = document.querySelector('#source');
       workspace.style.setProperty('--file-width', '210px'); workspace.style.setProperty('--editor-width', '440px');
       document.querySelector('.panel-toggle[data-panel="file"]').click();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      source.focus({ preventScroll: true });
       source.setSelectionRange(12, 26); source.scrollTop = 70;
       return { classes: workspace.className, style: workspace.getAttribute('style'), start: source.selectionStart, end: source.selectionEnd, top: source.scrollTop };
     });
@@ -134,7 +136,7 @@ const { pathToFileURL } = require('url');
     await presentation.getByRole('button', { name: 'Exit presentation', exact: false }).click();
     await presentation.waitFor({ state: 'detached' });
     await page.locator('#source').fill('---\ntype: slides\n---\n# A slide');
-    await page.locator('.slide-toolbar').waitFor();
+    await page.locator('.slide-tools').waitFor();
     assert.equal(await page.locator('#present-handout').isVisible(), false);
     assert.deepEqual(errors, []);
     console.log('Native handout fullscreen, zoom, media, reading position, workspace restoration, OS exit, and imposed sheets passed');

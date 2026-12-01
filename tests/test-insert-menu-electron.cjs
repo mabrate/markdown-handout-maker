@@ -10,12 +10,22 @@ const slides = require('../renderer/slides');
   await fs.mkdir(root); await fs.writeFile(path.join(root, 'handout.md'), handout); await fs.writeFile(path.join(root, 'deck.md'), deck);
   await fs.writeFile(path.join(root, 'art sketch.svg'), svg); await fs.writeFile(path.join(temp, 'outside.svg'), svg);
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
+  const launch = () => _electron.launch({ executablePath: require('electron'), args: [path.resolve(__dirname, '..'), '--no-sandbox', '--user-data-dir=' + profile], env, timeout: 15000 });
   let application;
   try {
-    application = await _electron.launch({ executablePath: require('electron'), args: [path.resolve(__dirname, '..'), '--no-sandbox', '--user-data-dir=' + profile], env, timeout: 15000 });
+    application = await launch();
     const page = await application.firstWindow(); page.setDefaultTimeout(10000); await page.waitForLoadState('load');
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     const source = page.locator('#source');
+    const wheel = page.getByRole('dialog', { name: 'Insert element', exact: true });
+    const preview = page.locator('#preview');
+    const category = name => wheel.getByRole('group', { name: 'Categories', exact: true }).getByRole('button', { name, exact: true });
+    const option = name => wheel.getByRole('button', { name, exact: true });
+    const openWheel = async (target = preview, click = { button: 'right' }) => {
+      await target.click(click);
+      await wheel.waitFor();
+    };
+    const undoKey = process.platform === 'darwin' ? 'Meta+z' : 'Control+z';
     const click = id => application.evaluate(({ Menu }, id) => Menu.getApplicationMenu().getMenuItemById('insert-' + id).click(), id);
     const command = command => application.evaluate(({ BrowserWindow }, command) => BrowserWindow.getAllWindows()[0].webContents.send('menu:command', { command }), command);
     const save = async () => { await command('save'); await page.waitForFunction(() => !document.querySelector('.document-tab.active').innerText.includes('*')); };
@@ -27,10 +37,16 @@ const slides = require('../renderer/slides');
         else if (++attempts > 100) { clearInterval(timer); reject(Error('Menu state did not update: ' + id)); }
       }, 25);
     }), { id, enabled });
-    const undo = async original => { await source.focus(); await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z'); await page.waitForFunction(original => document.querySelector('#source').value === original, original); };
+    const undo = async original => { await source.focus(); await page.keyboard.press(undoKey); await page.waitForFunction(original => document.querySelector('#source').value === original, original); };
     const end = () => source.evaluate(node => { node.focus(); node.setSelectionRange(node.value.length, node.value.length); });
     const choose = target => application.evaluate(({ dialog }, target) => { dialog.showOpenDialog = async () => target ? { canceled: false, filePaths: [target] } : { canceled: true, filePaths: [] }; }, target);
     await waitEnabled('heading', true); assert.equal((await state('image')).enabled, false); assert.equal((await state('drawing')).enabled, false);
+    await openWheel();
+    await category('Media').hover();
+    assert.equal(await option('Image…').isDisabled(), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await source.getAttribute('wrap'), 'soft');
+    assert.equal(await application.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('wrap-lines').checked), true);
     assert.equal(await page.getByRole('button', { name: 'Draw image…', exact: true }).count(), 0);
     assert.equal(await page.getByRole('button', { name: 'Insert internal link', exact: true }).count(), 0);
     await choose(root); await command('open-folder');
@@ -38,14 +54,108 @@ const slides = require('../renderer/slides');
     await waitEnabled('image', true); assert.equal((await state('question')).enabled, true); assert.equal((await state('background')).enabled, false);
     await click('background'); assert.equal(await source.inputValue(), handout, 'Renderer rejects unsupported commands');
 
+    await openWheel(preview.locator('h1'));
+    assert.equal(await wheel.getByRole('group', { name: 'Categories', exact: true }).getByRole('button').count(), 4);
+    await category('Questions').hover();
+    const multipleChoice = option('Multiple Choice…');
+    await multipleChoice.waitFor();
+    await multipleChoice.click();
+    const questionDialog = page.getByRole('dialog', { name: 'Insert a question', exact: true });
+    assert.equal(await questionDialog.locator('select[name="type"]').inputValue(), 'mc');
+    await questionDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    assert.equal(await source.inputValue(), handout);
+    await openWheel(preview.locator('h1'), { modifiers: ['Control'] });
+    await category('Questions').hover();
+    await multipleChoice.waitFor();
+    await source.click({ position: { x: 50, y: 15 } });
+    await wheel.waitFor({ state: 'hidden' });
+    await preview.focus();
+    await page.keyboard.press('Shift+F10');
+    await wheel.waitFor();
+    assert.equal(await category('Text').evaluate(node => node === document.activeElement), true);
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await option('Paragraph').evaluate(node => node === document.activeElement), true);
+    await page.keyboard.press('Escape');
+    await wheel.waitFor({ state: 'hidden' });
+    assert.equal(await preview.evaluate(node => node === document.activeElement), true);
+    await openWheel(preview.locator('h1'));
+    await category('Text').hover();
+    await option('Paragraph').click();
+    await page.waitForFunction(() => document.querySelector('#source').value.includes('Add your text here.'));
+    assert.match(await source.inputValue(), /Add your text here\.[\s\S]+Read more\./);
+    await undo(handout);
+    await save();
+
     const shared = {};
     for (const [name, original, slideMode] of [['handout.md', handout, false], ['deck.md', deck, true]]) {
       await page.locator('#file-tree').getByRole('button', { name, exact: true }).click();
       await page.waitForFunction(original => document.querySelector('#source').value === original, original);
       await waitEnabled('background', slideMode); assert.equal((await state('question')).enabled, !slideMode);
       assert.equal((await state('internal-link')).label, slideMode ? 'Link to Slide…' : 'Link to Heading…');
-      if (slideMode) { await click('question'); assert.equal(await source.inputValue(), original); }
-      for (const id of ['heading', 'checklist', 'qr', 'youtube', 'video', 'cards']) {
+      if (slideMode) {
+        await click('question'); assert.equal(await source.inputValue(), original);
+        await page.locator('.slide-outline button[data-slide-index="0"]').click();
+        await openWheel(preview.locator('.slide-canvas'));
+        assert.equal(await category('Slide').count(), 1);
+        assert.equal(await category('Questions').count(), 0);
+        await category('Text').hover();
+        await option('Bulleted List').click();
+        await page.waitForFunction(() => document.querySelector('#source').value.includes('- First item'));
+        assert.match(await source.inputValue(), /# First slide[\s\S]+Read more\.[\s\S]+- First item[\s\S]+# Second slide/);
+        await undo(original);
+        await page.waitForFunction(() => document.querySelector('#status').textContent === 'Slide preview updated');
+        await page.locator('.slide-outline button[data-slide-index="0"]').click();
+        const title = preview.getByText('First slide', { exact: true });
+        const insertAfter = preview.getByRole('button', { name: 'Insert after this element', exact: true });
+        await title.hover();
+        await insertAfter.click();
+        await wheel.waitFor();
+        await page.keyboard.press('Escape');
+        assert.equal(await source.inputValue(), original);
+        await title.hover();
+        await insertAfter.click();
+        await category('Text').hover();
+        await option('Paragraph').click();
+        assert.match(await source.inputValue(), /# First slide[\s\S]+Add your text here\.[\s\S]+Read more\.[\s\S]+# Second slide/);
+        await undo(original);
+        await preview.getByText('Add your text here.', { exact: true }).waitFor({ state: 'hidden' });
+        await page.locator('.slide-outline button[data-slide-index="0"]').click();
+        await choose(path.join(root, 'art sketch.svg'));
+        await title.hover();
+        await insertAfter.click();
+        await category('Media').hover();
+        await option('Image…').click();
+        await page.waitForFunction(() => document.querySelector('#source').value.includes('![art sketch]'));
+        assert.match(await source.inputValue(), /# First slide[\s\S]+!\[art sketch\]\(art%20sketch\.svg\)[\s\S]+Read more\.[\s\S]+# Second slide/);
+        await page.locator('#preview img').waitFor();
+        assert.equal(await page.locator('#preview .slide-card').getAttribute('data-slide-index'), '0');
+        await undo(original);
+      }
+      if (slideMode) await page.locator('.slide-outline button[data-slide-index="0"]').click(); else await end();
+      if (slideMode) {
+        await openWheel(preview.locator('.slide-canvas'));
+        await category('Media').hover();
+        await option('YouTube Video').click();
+      } else await click('youtube');
+      const youtube = page.getByRole('dialog', { name: 'Insert YouTube video', exact: true });
+      await youtube.getByLabel('YouTube URL or video ID').fill('https://youtu.be/M7lc1UVf-VE?t=12');
+      await youtube.getByLabel('Video width').fill('4in');
+      const qrPlacement = youtube.getByLabel('QR placement', { exact: true });
+      assert.equal(await qrPlacement.isDisabled(), true);
+      await youtube.getByLabel('Show QR code').check();
+      const placement = slideMode ? 'right' : 'left';
+      await qrPlacement.selectOption(placement);
+      await youtube.getByRole('button', { name: 'Insert video', exact: true }).click();
+      const movie = preview.locator('.video-block');
+      await movie.getByRole('img', { name: 'QR code for this YouTube video', exact: true }).waitFor();
+      assert.equal(await movie.getByRole('link').getAttribute('href'), 'https://www.youtube.com/watch?v=M7lc1UVf-VE&t=12');
+      assert.equal(await movie.locator('iframe').count(), 0);
+      assert.equal(await movie.getAttribute('data-qr-placement'), placement);
+      assert.ok((await source.inputValue()).includes(`[youtube:https://youtu.be/M7lc1UVf-VE?t=12]{width=4in qr=true qr-placement=${placement}}`));
+      assert.equal(await movie.locator('.video-player').evaluate(node => node.clientWidth), 384);
+      if (slideMode) assert.equal(await preview.locator('.slide-card').getAttribute('data-slide-index'), '0');
+      await undo(original);
+      for (const id of ['heading', 'checklist', 'qr', 'video', 'cards']) {
         if (slideMode) await page.locator('.slide-outline button[data-slide-index="0"]').click(); else await end();
         await click(id); await page.waitForFunction(original => document.querySelector('#source').value !== original, original);
         const content = await source.inputValue();
@@ -104,7 +214,22 @@ const slides = require('../renderer/slides');
     await application.evaluate(({ dialog }, filePath) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath }); }, path.join(root, 'new.md'));
     await save(); await waitEnabled('image', true); assert((await fs.readFile(path.join(root, 'new.md'), 'utf8')).includes('Handout title'));
     assert.deepEqual(errors, []);
-    console.log('Native Insert menu updates by format/tab/save state; shared syntax, dialogs, links, image reference/import, cancellation, Undo, and renderer guards passed');
+
+    await application.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('wrap-lines').click());
+    await page.waitForFunction(() => document.querySelector('#source').wrap === 'off');
+    await application.close();
+    application = await launch();
+    const reopened = await application.firstWindow();
+    await reopened.waitForLoadState('load');
+    assert.equal(await reopened.locator('#source').getAttribute('wrap'), 'off');
+    await application.evaluate(async ({ Menu }) => {
+      for (let attempt = 0; attempt < 40; attempt++) {
+        if (!Menu.getApplicationMenu().getMenuItemById('wrap-lines').checked) return;
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      throw Error('Wrap Lines menu did not reflect the saved preference');
+    });
+    console.log('Native Insert menu and radial menu, supported blocks, pointer and keyboard access, Undo, and wrap preference across restarts passed');
   } finally {
     if (application) await application.evaluate(({ app }) => app.exit(0)).catch(() => {});
     await fs.rm(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });

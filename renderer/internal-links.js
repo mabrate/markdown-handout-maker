@@ -56,7 +56,7 @@
     return `[${escapeLabel(label)}](${url.href.replace(/[()]/g, character => character === '(' ? '%28' : '%29')})`;
   }
 
-  function mount({ source, preview, previewPanel, slideStudio, edit, refresh, status }) {
+  function mount({ source, preview, previewPanel, slideStudio, edit, insertBlock, refresh, status }) {
     const trigger = document.createElement('button'); trigger.type = 'button'; trigger.className = 'document-settings-trigger'; trigger.textContent = 'Link…'; trigger.setAttribute('aria-label', 'Insert internal link'); trigger.title = 'Link to a heading or slide in this document';
     if (!window.handoutDesktop) document.querySelector('#document-settings-button').before(trigger);
     const currentDeck = () => window.HandoutSlides.metadata(source.value).enabled ? window.HandoutSlides.parse(source.value) : null;
@@ -68,38 +68,45 @@
         if (target) heading.id = target.id;
       }
     }
-    function open(isCurrent) {
+    function commit(text, start, end, block, caret) {
+      if (block) insertBlock(text, start);
+      else edit(text, caret, { start, end });
+      refresh();
+    }
+    function open(selection) {
       if (source.disabled) return;
-      const destinations = list(), start = source.selectionStart, end = source.selectionEnd, original = source.value;
+      const destinations = list(), original = source.value;
+      const { start = source.selectionStart, end = source.selectionEnd, label = original.slice(start, end) } = selection || {};
       if (!destinations.length) { status.textContent = 'Add a heading before linking within this document.'; return; }
       const overlay = document.createElement('div'); overlay.className = 'app-dialog-overlay';
       const form = document.createElement('form'); form.className = 'image-rename-dialog internal-link-dialog'; form.setAttribute('role', 'dialog'); form.setAttribute('aria-modal', 'true'); form.setAttribute('aria-label', 'Insert internal link');
       form.innerHTML = '<header><strong>Link within this document</strong></header><label>Destination<select aria-label="Link destination"></select></label><label>Link text<input aria-label="Link text" required></label><p>Click internal links to jump in preview or presentation. Renaming a heading changes its link address.</p><footer><button type="button" class="button secondary">Cancel</button><button type="submit" class="button primary">Insert link</button></footer>';
       const select = form.querySelector('select'), input = form.querySelector('input');
       for (const target of destinations) { const option = document.createElement('option'); option.value = target.id; option.textContent = `${target.slideIndex !== undefined ? `Slide ${target.slideIndex + 1}: ` : ''}${target.title}`; select.append(option); }
-      const selectedText = singleLine(original.slice(start, end)); input.value = selectedText || destinations[0].title;
+      const selectedText = singleLine(label); input.value = selectedText || destinations[0].title;
       select.onchange = () => { if (!selectedText) input.value = destinations.find(target => target.id === select.value).title; };
       const close = () => { overlay.remove(); window.removeEventListener('keydown', escape); source.focus({ preventScroll: true }); };
       const escape = event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } };
       form.querySelector('button[type="button"]').onclick = close;
-      form.onsubmit = event => { event.preventDefault(); if (source.disabled || source.value !== original || isCurrent?.() === false) { close(); status.textContent = 'The document changed. Choose the link destination again.'; return; } const text = markup(input.value, select.value); close(); source.setSelectionRange(start, end); edit(text, 0); refresh(); };
+      form.onsubmit = event => { event.preventDefault(); if (source.disabled || source.value !== original) { close(); status.textContent = 'The document changed. Choose the link destination again.'; return; } const text = markup(input.value, select.value); close(); commit(text, start, end, selection?.block, 0); };
       overlay.append(form); document.body.append(overlay); window.addEventListener('keydown', escape); select.focus();
     }
     trigger.onclick = () => open();
-    function openWeb(isCurrent) {
+    function openWeb(selection) {
       if (source.disabled) return;
-      const start = source.selectionStart, end = source.selectionEnd, original = source.value;
+      const original = source.value;
+      const { start = source.selectionStart, end = source.selectionEnd, label = original.slice(start, end) } = selection || {};
       const overlay = document.createElement('div'); overlay.className = 'app-dialog-overlay';
       const form = document.createElement('form'); form.className = 'image-rename-dialog'; form.setAttribute('role', 'dialog'); form.setAttribute('aria-modal', 'true'); form.setAttribute('aria-label', 'Insert link');
       form.innerHTML = '<header><strong>Insert link</strong></header><label>Link text<input name="label" aria-label="Link text" required></label><label>Web address<input name="address" aria-label="Web address" placeholder="https://example.com" required></label><p class="image-rename-error" role="alert"></p><footer><button type="button" class="button secondary">Cancel</button><button type="submit" class="button primary">Insert link</button></footer>';
-      form.elements.label.value = singleLine(original.slice(start, end));
+      form.elements.label.value = singleLine(label);
       const close = () => { overlay.remove(); window.removeEventListener('keydown', escape); source.focus({ preventScroll: true }); };
       const escape = event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } };
       form.querySelector('button[type="button"]').onclick = close;
       form.onsubmit = event => {
         event.preventDefault();
-        if (source.disabled || source.value !== original || isCurrent?.() === false) { close(); status.textContent = 'The document changed. Open Insert again.'; return; }
-        try { const text = webMarkup(form.elements.label.value, form.elements.address.value); close(); source.setSelectionRange(start, end); edit(text); refresh(); }
+        if (source.disabled || source.value !== original) { close(); status.textContent = 'The document changed. Open Insert again.'; return; }
+        try { const text = webMarkup(form.elements.label.value, form.elements.address.value); close(); commit(text, start, end, selection?.block); }
         catch (error) { form.querySelector('[role="alert"]').textContent = error.message; }
       };
       overlay.append(form); document.body.append(overlay); window.addEventListener('keydown', escape); form.elements.label.focus();

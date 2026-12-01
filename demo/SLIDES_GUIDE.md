@@ -18,7 +18,7 @@ Separate slides with a line containing three dashes: `---`. Arrange content with
 - Start with `:::columns widths=3/5,2/5`: concise text on the left, one image on the right. Use equal halves for a balanced image and short text; give a wide image more room when the text is very short. Portrait images generally need less width.
 - Aim for 3–5 short bullets or roughly 35–60 body words per image-and-text slide. These are planning targets, not a guarantee of fit. Split dense material across slides and move teacher detail into `:::notes` rather than shrinking everything into one slide.
 - Omit image dimensions initially. The app preserves the image proportions and fits it inside the remaining column space. A `width` parameter is a maximum, not permission to push content off the slide. Avoid fixed image heights unless a specific size is required.
-- Use the **Two columns: text + image** template for a starter. For an existing simple slide with one image, right-click its thumbnail or preview and choose **Create columns**. It chooses column proportions using text length, image aspect ratio, and estimated overflow, then writes ordinary `:::columns` Markdown. It preserves the title and teacher notes. It does not replace existing columns, backgrounds, or positioned text, and may still recommend splitting very long content.
+- Use the **Two columns: text + image** template for a starter. For an existing simple slide with one image, right-click its thumbnail and choose **Create columns**. It chooses column proportions using text length, image aspect ratio, and estimated overflow, then writes ordinary `:::columns` Markdown. It preserves the title and teacher notes. It does not replace existing columns, backgrounds, or positioned text, and may still recommend splitting very long content.
 - Review the preview and overflow warnings. Use real available image filenames; do not invent assets.
 
 ```md
@@ -308,7 +308,7 @@ Use small Markdown tables for data:
 | Narrow base | Record evidence |
 ```
 
-Tables, text, and images export as editable PowerPoint objects. Bold, italic, web links, lists, and fenced code blocks are supported. Ctrl-click a preview link to open it in your browser (⌘-click also works on Mac).
+Tables, text, and images export as editable PowerPoint objects. Bold, italic, web links, lists, and fenced code blocks are supported. Shift-click a preview link to open it in your browser (⌘-click also works on Mac).
 
 Use Markdown and `:::` blocks rather than HTML/CSS. Handout directives such as questions, drawing spaces, and booklet settings are not presentation syntax. Separate slides with `---` and arrange content with `:::` blocks.
 
@@ -333,19 +333,26 @@ Drag a thumbnail to rearrange slides. A blue insertion line shows the destinatio
 
 Thumbnails show the slide's layout and images. Videos use a static play symbol, and presenter notes stay private. The strip is hidden during presenting and in exported files.
 
-Click a slide title, paragraph, bullet, image, table row, or code block in the preview to highlight its Markdown in the editor. The editor scrolls to reveal the selection and keeps a visible highlight while keyboard focus stays in the slide preview, so arrow keys still change slides. Previous/Next and slide thumbnails also reveal and highlight the destination slide's heading or first block. Click the code editor when you want the keyboard to edit Markdown. Player controls retain their own arrow-key behavior; click outside a video to resume slide navigation. Ctrl-click a link (⌘-click on Mac) opens it in your browser.
+Click a slide title, paragraph, bullet, image, table row, or code block in the preview to highlight its Markdown in the editor. The editor scrolls to reveal the selection and keeps a visible highlight while keyboard focus stays in the slide preview, so arrow keys still change slides. Previous/Next and slide thumbnails also reveal and highlight the destination slide's heading or first block. Click the code editor when you want the keyboard to edit Markdown. Player controls retain their own arrow-key behavior; click outside a video to resume slide navigation. Shift-click a link (⌘-click on Mac) opens it in your browser.
 
-**Insert slide** inserts a `---` separator and the selected template after the current slide. Templates are ordinary editable Markdown:
+With focus in the slide preview, press **Tab** or **Shift+Tab** to select the next or previous element. The selection wraps within the current slide. Press **Esc**, then **Tab**, to leave the element loop.
 
-- **Blank content:** a simple heading and content placeholder.
+Hover in the gap between slide thumbnails or after the last thumbnail to
+reveal **+**. Click the circle to insert a heading and paragraph there. Hover
+over **+**, or focus it and press Down Arrow, for these editable Markdown
+layouts.
+
 - **Bell-ringer:** a class topic, opening question, agenda, and private teacher notes.
 - **Fullscreen image with text:** a cropped background, dark overlay, and movable white title. Set the image filename in its background settings.
 - **Two columns: text + image:** a title, three brief teaching points, and an image in a separate column. Replace `image.jpg` with a real lesson image.
 - **Title slide:** a large, centered title and a separate subtitle. Both are independently movable and use the current theme's text color.
 
-**Append slide** adds the selected template at the end of the deck, regardless of which slide you are editing.
+Right-click or Ctrl-click the slide preview to open the radial insert menu. Hover over **Text**, **Media**, **Layout**, or **Slide** for options. Press **Esc** or click outside to close it. The slide actions above the thumbnails provide **Fit content**, **Footer**, and **Present**. The syntax guide is under **Help → Slide Syntax Guide**.
 
-Use **Insert** for media, links, Text & Tables, and Layout. **Insert → Slide Elements** adds Background Image, Positioned Text, Presenter Notes, Centered Text, List Layout, or Footer. **Fit content** in the slide preview toolbar wraps the current slide in an automatic fitting block. The syntax guide is under **Help → Slide Syntax Guide**. These insertion and help buttons are kept out of the preview toolbar.
+Right-click and Ctrl-click add content at the bottom of the current slide. To
+insert after an element, hover over it and click the **+** beside it. You can
+also select it and press **Insert**. In a column, the new content stays in
+that column. Tables and list layouts stay together.
 
 ## Image backgrounds and positioned text
 
@@ -510,12 +517,16 @@ Review overflow and image warnings before exporting. Split crowded content into 
 
 ## Embedded videos
 
-Use **Insert → YouTube Video** or **Local video**:
+Use **Media → YouTube Video** in the radial insert menu. Choose the player,
+clickable URL, and QR code in the dialog, or change them in the settings for the
+selected video. **QR placement** puts the code below, to the left, or to the
+right of the player. Local videos use **Local Video**. Both store their settings on
+one Markdown line:
 
 ```md
 # Observe the garden
 
-[youtube:https://www.youtube.com/watch?v=M7lc1UVf-VE]{start=30 width=8in}
+[youtube:https://www.youtube.com/watch?v=M7lc1UVf-VE]{start=30 width=6in qr=true qr-placement=right}
 
 ---
 # Our field recording
@@ -523,7 +534,7 @@ Use **Insert → YouTube Video** or **Local video**:
 [video:media/garden-tour.mp4]{width=8in}
 ```
 
-Both blocks work in columns. Width accepts `in`, `cm`, `mm`, `px`, or `%`; omitted width uses the available space. Players use a 16:9 area. `start` is an optional YouTube start time in whole seconds. Watch, share, Shorts, embed URLs, and bare YouTube IDs are accepted.
+Both blocks work in columns. Drag the resize handle or enter **Video width** in the selected video’s settings. Width accepts `in`, `cm`, `mm`, `px`, or `%`. Leaving it blank fits the video to the available space, including the URL and QR code if enabled. Players use a 16:9 area. `start` is an optional YouTube start time in whole seconds. Watch, share, Shorts, embed URLs, and bare YouTube IDs are accepted.
 
 YouTube loads only after **Load YouTube video** is clicked and requires internet access and permission from the video owner to embed it. Local videos use ordinary playback controls and work offline. Keep local videos inside the open lesson folder, referenced relative to the Markdown file. The file-browser video preview includes **Insert video**. MP4 is recommended; other recognized formats (M4V, WebM, OGV/OGG, MOV) depend on platform and codec support.
 

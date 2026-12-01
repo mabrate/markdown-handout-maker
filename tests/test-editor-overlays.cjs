@@ -40,7 +40,7 @@ const fixture = '---\ntype: slides\ntheme: classroom\naspect: 16:9\n---\n\n# Fir
     const headingLine = source.split('\n').findIndex((line, n, lines) => /^# New lesson/.test(line) && /^:::text/.test(lines[n - 1]));
     assert(headingLine >= 0);
     const slideIndex = await page.evaluate(headingLine => window.HandoutSlides.parse(document.querySelector('#source').value).slides.findIndex(slide => headingLine >= slide.startLine && headingLine < slide.endLine), headingLine);
-    await page.locator('.slide-outline button').nth(slideIndex).click();
+    await page.locator('.slide-outline button[data-slide-index]').nth(slideIndex).click();
     const heading = page.locator('#preview .slide-positioned-text').filter({ hasText: 'New lesson' });
     await heading.waitFor();
     async function checkLayers(label) {

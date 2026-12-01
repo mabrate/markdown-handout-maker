@@ -23,7 +23,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),assert=require('n
   else {
   if(process.env.VECTOR_LAB_PRESENT)await page.getByRole('button',{name:'Present',exact:true}).click();
   const imageSelector=process.env.VECTOR_LAB_PRESENT?'.slide-presentation img':'#preview img';
-  await page.locator(imageSelector).click({button:'right'});
+  await page.locator(imageSelector).click({button:process.env.VECTOR_LAB_PRESENT?'right':'left'});
 
   await page.getByRole('button',{name:'Edit in Vector Lab',exact:true}).click();
   }

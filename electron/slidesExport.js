@@ -8,6 +8,7 @@ const { checkedPath } = require('./fileBrowser');
 const { imageExtension } = require('./assetImport');
 const { compatiblePresentation } = require('./pptxCompatibility');
 const internalLinks = require('../renderer/internal-links');
+const { createQrSvg } = require('../renderer/qr-block');
 async function imageData(src, root, documentPath) {
   let bytes;
   if (/^data:image\/(png|jpeg|gif|webp);base64,/i.test(src)) bytes = Buffer.from(src.split(',')[1], 'base64');
@@ -88,13 +89,26 @@ async function buildPresentation(text, { root = null, documentPath = null } = {}
         continue;
       }
       if (element.type === 'video') {
-        if(element.provider==='youtube')page.addMedia({...position,type:'online',link:`https://www.youtube.com/embed/${element.id}${element.start?'?start='+element.start:''}`});
+        const player = { ...position, x: element.x + element.mainOffset, w: element.mainWidth, h: element.playerHeight };
+        if (element.provider === 'youtube') {
+          if (element.showEmbed) page.addMedia({ ...player, type: 'online', link: `https://www.youtube.com/embed/${element.id}${element.start?'?start='+element.start:''}` });
+          if (element.showLink) {
+            page.addText(element.url, { x: player.x, y: element.y + element.playerHeight, w: player.w, h: element.linkHeight,
+              fontSize: 10, color: theme.accent, margin: 0, ...linkOptions(element.url) });
+          }
+          if (element.showQr) {
+            const { svg } = createQrSvg(element.url);
+            const size = Math.min(element.w, element.qrHeight);
+            if (svg) page.addImage({ data: 'image/svg+xml;base64,' + Buffer.from(svg).toString('base64'), x: element.x + element.qrOffsetX,
+              y: element.y + element.qrOffsetY, w: size, h: size, altText: 'QR code for this YouTube video' });
+          }
+        }
         else {
           try {
             if(!root)throw Error('Save the deck in its lesson folder before exporting a local video.');
             const file=await checkedPath(root,path.resolve(documentPath?path.dirname(documentPath):root,decodeURIComponent(element.src)));
             const stat=await fs.stat(file);if(!stat.isFile()||stat.size>200*1024*1024)throw Error('Use a video file smaller than 200 MB for PowerPoint export.');
-            page.addMedia({...position,type:'video',path:file});
+            page.addMedia({...player,type:'video',path:file});
           }catch(error){throw Error(`Slide ${index+1}, video “${element.value}”: ${error.message}`);}
         }
       } else if (element.type === 'text') {

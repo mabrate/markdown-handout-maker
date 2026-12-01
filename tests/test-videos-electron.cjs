@@ -10,7 +10,19 @@ const {_electron}=require(process.env.PLAYWRIGHT_MODULE||'playwright'),fs=requir
  const frame=page.frames().find(frame=>frame.url().includes('youtube-nocookie.com'));if(frame){assert.equal(await frame.evaluate(()=>typeof window.handoutDesktop).catch(()=> 'undefined'),'undefined');console.log('Live YouTube frame:',await frame.evaluate(()=>({player:!!document.querySelector('video'),message:document.querySelector('.ytp-error-content-wrap')?.textContent?.trim().slice(0,180)||''})).catch(()=>({player:false,message:'Frame not accessible'})));}
  await page.locator('#file-tree summary').filter({hasText:'media'}).click();await page.getByRole('button',{name:'clip.webm',exact:true}).click();await page.locator('.supporting-preview video').waitFor();await page.locator('#source').evaluate(el=>el.setSelectionRange(el.value.length,el.value.length));await page.getByRole('button',{name:'Insert video',exact:true}).click();await page.locator('.supporting-preview').waitFor({state:'detached'});assert.equal((await page.locator('#source').inputValue()).match(/\[video:media\/clip.webm\]/g).length,2);
 
- await page.locator('#source').fill('---\ntype: slides\n---\n# Present the film\n\n[youtube:M7lc1UVf-VE]');await page.locator('.slide-toolbar').waitFor();await page.getByRole('button',{name:'Present',exact:true}).click();const presenting=page.locator('.slide-presentation');await presenting.waitFor();
+ await page.locator('#source').fill('---\ntype: slides\n---\n# Present the film\n\n[youtube:M7lc1UVf-VE]{qr=true}\n\n---\n# Next slide');
+ await page.locator('.slide-outline button[data-slide-index="0"]').click();
+ const preview=page.locator('#preview');await preview.focus();
+ for(const tag of ['DIV','FIGURE','DIV']) {
+   await page.keyboard.press('Tab');
+   assert.equal(await preview.locator('.is-preview-selected').evaluate(node=>node.tagName),tag);
+   assert.equal(await preview.locator('.slide-card').getAttribute('data-slide-index'),'0');
+ }
+ await page.keyboard.press('Shift+Tab');
+ const width=page.getByLabel('Selected slide element',{exact:true}).getByLabel('Video width',{exact:true});await width.fill('4in');await width.press('Tab');
+ await page.waitForFunction(()=>document.querySelector('#preview .video-player')?.clientWidth===384);
+ await page.getByRole('button',{name:'Present',exact:true}).click();const presenting=page.locator('.slide-presentation');await presenting.waitFor();
+ await presenting.locator('.video-qr').waitFor();
  await application.evaluate(async({BrowserWindow,Menu})=>{for(let n=0;n<100;n++){if(BrowserWindow.getAllWindows()[0].isFullScreen()&&Menu.getApplicationMenu()===null)return;await new Promise(resolve=>setTimeout(resolve,25));}throw Error('Presentation did not enter fullscreen');});
  await presenting.getByRole('button',{name:'Load YouTube video',exact:false}).click();await presenting.locator('iframe').waitFor();await page.waitForTimeout(1500);assert.equal(await presenting.isVisible(),true);assert.equal(await application.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].isFullScreen()),true);assert.equal(await application.evaluate(({Menu})=>Menu.getApplicationMenu()===null),true,'Loading a YouTube iframe must not restore menus or exit presentation');
  await presenting.focus();await page.keyboard.press('Escape');await presenting.waitFor({state:'detached'});

@@ -108,13 +108,14 @@
         if (event.target.closest('.video-player')) { window.HandoutVideo.activate(event); return; }
         const link = event.target.closest('a[href]');
         if (!link) return;
+        if (link.classList.contains('video-watch-link') && !window.handoutDesktop?.openWebLink) return;
         event.preventDefault();
         const href = link.getAttribute('href');
         if (href.startsWith('#')) {
           let anchor; try { anchor = decodeURIComponent(href.slice(1)); } catch { return; }
           const target = [...pages.querySelectorAll('[data-presentation-anchor]')].find(node => node.dataset.presentationAnchor === anchor);
           if (target) viewport.scrollTop += target.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
-        } else if ((event.ctrlKey || event.metaKey) && /^https?:/i.test(link.href)) {
+        } else if ((link.classList.contains('video-watch-link') || event.ctrlKey || event.metaKey) && /^https?:/i.test(link.href)) {
           window.handoutDesktop?.openWebLink?.(link.href)?.catch(() => {});
         }
       });

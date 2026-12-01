@@ -7,6 +7,9 @@
 
   const imagePattern = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)(?:\{([^}]*)\})?/g;
   const qrPattern = /\[qr:([^\]]*)\](?:\{([^}]*)\})?/gi;
+  const imageRanges = markdown => [...markdown.matchAll(imagePattern)].map(match => ({
+    path: match[2], start: match.index, end: match.index + match[0].length
+  }));
 
   function withUpdatedWidth(attributes, width) {
     const retained = String(attributes || '').split(/\s+/).filter(Boolean).filter(attribute => !/^width=/i.test(attribute));
@@ -34,5 +37,5 @@
     });
   }
 
-  return { updateImageWidth, updateQrWidth };
+  return { imageRanges, updateImageWidth, updateQrWidth };
 });

@@ -57,7 +57,7 @@ const fs = require('fs/promises'), path = require('path'), os = require('os'), a
 
     // Cancel an edit to an existing image without saving back or changing its links.
     const opening = application.waitForEvent('window');
-    await page.locator('#preview img').click({ button: 'right' }); await page.getByRole('button', { name: 'Edit in Vector Lab', exact: true }).click();
+    await page.locator('#preview img').click(); await page.getByRole('button', { name: 'Edit in Vector Lab', exact: true }).click();
     editor = await opening; editor.setDefaultTimeout(10000);
     await editor.waitForFunction(() => window.handoutVectorLabConnected && [...document.querySelectorAll('button')].some(button => button.textContent === 'Save back to slideshow' && !button.disabled));
     await draw(editor); await cancel(editor); await unchanged();

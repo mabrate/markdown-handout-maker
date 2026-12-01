@@ -147,19 +147,27 @@
     return { mediaWidth: dimension('width'), mediaHeight: dimension('height'), mediaAlign: /(?:^|\s)\.float-right(?:\s|$)/i.test(attributes) ? 'right' : /(?:^|\s)\.float-left(?:\s|$)/i.test(attributes) ? 'left' : 'center' };
   }
   function lengthInches(value, parentWidth) {
-    const match = String(value || '').match(/^(\d+(?:\.\d+)?)(in|cm|mm|px|%)$/i);
+    const match = String(value || '').match(/^((?:\d+(?:\.\d+)?|\.\d+))(in|cm|mm|px|%)$/i);
     if (!match) return null;
     const number = Number(match[1]), units = { in: 1, cm: 1 / 2.54, mm: 1 / 25.4, px: 1 / 96, '%': parentWidth / 100 };
     return number > 0 && Number.isFinite(number) ? number * units[match[2].toLowerCase()] : null;
   }
   function blocksFromMarkdown(text, sourceLines = text.split('\n').map((_, index) => index), preserveOrder = false, parsedTokens = null) {
     const location = map => map ? { sourceStart: sourceLines[map[0]], sourceEnd: sourceLines[map[1] - 1] + 1 } : {};
-    const tokens = parsedTokens || (preserveOrder ? footerMarkdown : markdown).parse(text, {}), blocks = [], lists = []; let nextListId = 0;
+    const tokens = parsedTokens || (preserveOrder ? footerMarkdown : markdown).parse(text, {}), blocks = [], lists = [], itemEnds = []; let nextListId = 0;
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
       if (token.type === 'bullet_list_open') lists.push({ ordered: false, id: lists[0]?.id ?? nextListId++ });
       if (token.type === 'ordered_list_open') lists.push({ ordered: true, next: Number(token.attrGet('start') || 1), id: lists[0]?.id ?? nextListId++ });
       if (/^(bullet|ordered)_list_close$/.test(token.type)) lists.pop();
+      if (token.type === 'list_item_open') itemEnds.push(location(token.map).sourceEnd);
+      if (token.type === 'list_item_close') itemEnds.pop();
+      // An insertion must follow the enclosing item, including any nested bullets.
+      const insertAfterLine = itemEnds[0];
+      if (token.type === 'list_item_open' && tokens[i + 1]?.type === 'list_item_close') {
+        const list = lists.at(-1);
+        if (list) blocks.push({ type: 'text', runs: [], ...location(token.map), insertAfterLine, bullet: list.ordered ? `${list.next++}.` : '•', depth: lists.length - 1, listId: list.id });
+      }
       if (token.type === 'table_open') {
         const rows = [], rowSources = [], cellRuns=[], alignments=[]; let row, richRow;
         for (++i; i < tokens.length && tokens[i].type !== 'table_close'; i++) {
@@ -167,9 +175,9 @@
           if(tokens[i].type==='th_open')alignments[row.length]=tokens[i].attrGet('style')?.match(/text-align:(left|center|right)/)?.[1]||'left';
           if (tokens[i].type === 'inline' && row) { const runs=runsFromTokens(tokens[i].children);row.push(plain(runs));richRow.push(runs); }
         }
-        blocks.push({ type: 'table', rows, rowSources, cellRuns, alignments, ...location(token.map) }); continue;
+        blocks.push({ type: 'table', rows, rowSources, cellRuns, alignments, ...location(token.map), insertAfterLine }); continue;
       }
-      if (token.type === 'fence' || token.type === 'code_block') { blocks.push({ type: 'text', runs: [{ text: token.content.replace(/\n$/, ''), code: true }], code: true, ...location(token.map) }); continue; }
+      if (token.type === 'fence' || token.type === 'code_block') { blocks.push({ type: 'text', runs: [{ text: token.content.replace(/\n$/, ''), code: true }], code: true, ...location(token.map), insertAfterLine }); continue; }
       if (token.type !== 'inline') continue;
       const images = (token.children || []).filter(child => child.type === 'image');
       const imageAttributes = new Map();
@@ -201,9 +209,9 @@
       const heading = tokens[i - 1]?.type === 'heading_open' ? Number(tokens[i - 1].tag.slice(1)) : 0;
       if (plain(runs).trim()) {
         const list = lists.at(-1);
-        blocks.push({ type: 'text', runs, heading, ...location(heading ? tokens[i - 1].map : token.map), ...(list ? { bullet: list.ordered ? `${list.next++}.` : '•', depth: lists.length - 1, listId: list.id } : {}) });
+        blocks.push({ type: 'text', runs, heading, ...location(heading ? tokens[i - 1].map : token.map), insertAfterLine, ...(list ? { bullet: list.ordered ? `${list.next++}.` : '•', depth: lists.length - 1, listId: list.id } : {}) });
       }
-      for (const [mediaOccurrence, image] of images.entries()) blocks.push({ type: 'image', src: image.attrGet('src'), alt: image.content || 'Image', ...location(token.map), ...mediaOptions(imageAttributes.get(image) || ''), mediaOccurrence });
+      for (const [mediaOccurrence, image] of images.entries()) blocks.push({ type: 'image', src: image.attrGet('src'), alt: image.content || 'Image', ...location(token.map), insertAfterLine, ...mediaOptions(imageAttributes.get(image) || ''), mediaOccurrence });
     }
     return blocks;
   }
@@ -220,9 +228,10 @@
       if (token.type !== 'list_item_open' || token.level !== 1) continue;
       const start = i++;
       while (i < tokens.length && !(tokens[i].type === 'list_item_close' && tokens[i].level === 1)) i++;
-      items.push({ marker: ordered ? String(number++) : '•', ordered,
-        blocks: blocksFromMarkdown(text, sourceLines, false, tokens.slice(start + 1, i)),
-        sourceStart: sourceLines[token.map[0]], sourceEnd: sourceLines[token.map[1] - 1] + 1 });
+      const sourceStart = sourceLines[token.map[0]], sourceEnd = sourceLines[token.map[1] - 1] + 1;
+      const blocks = start + 1 === i ? [{ type: 'text', runs: [], sourceStart, sourceEnd }]
+        : blocksFromMarkdown(text, sourceLines, false, tokens.slice(start + 1, i));
+      items.push({ marker: ordered ? String(number++) : '•', ordered, blocks, sourceStart, sourceEnd });
     }
     return items;
   }
@@ -333,7 +342,14 @@
             result.blocks[0].flowAlignment = { type: 'center', sourceStart, sourceEnd };
           }
           if (result.stop === 'close') index++; else warnings.push(`${type === 'fit' ? 'Fit' : 'Centered content'} block is missing its closing ::: marker.`);
-          if (type === 'checklist') { for (const block of result.blocks) { if (block.bullet) block.bullet = '☐';if(block.paragraphs)for(const paragraph of block.paragraphs)if(paragraph.bullet)paragraph.bullet='☐'; } blocks.push(...result.blocks); }
+          if (type === 'checklist') {
+            for (const block of result.blocks) {
+              block.insertAfterLine = sourceEnd;
+              if (block.bullet) block.bullet = '☐';
+              if (block.paragraphs) for (const paragraph of block.paragraphs) if (paragraph.bullet) paragraph.bullet = '☐';
+            }
+            blocks.push(...result.blocks);
+          }
           else blocks.push({ type, blocks: result.blocks }); continue;
         }
         if (/^:::/.test(line)) warnings.push('Unrecognized block marker. See Help for slide content blocks.');
@@ -415,7 +431,7 @@
     // text that actually fits, pushing every subsequent bullet down.
     const heightCache = new Map();
     const textHeight = (runs, w, size, lineHeight = 1.2, props = {}) => {
-      if (typeof document === 'undefined' || !document.body || props.paragraphs?.some(paragraph => paragraph.bullet)) {
+      if (!runs.length || typeof document === 'undefined' || !document.body || props.paragraphs?.some(paragraph => paragraph.bullet)) {
         return Math.max(.25, lineCount(plain(runs), w, size) * size / 72 * lineHeight + .035);
       }
       const font = props.code ? 'Courier New' : props.font || theme.font;
@@ -512,11 +528,19 @@
       return { columns, gap, cells, markerSize, markerWidth, indent, textOffset, heights, tooWide: gridWidth > w + .01,
         height: heights.reduce((sum, h) => sum + h, 0) + gap * Math.max(0, heights.length - 1) };
     }
+    function videoBox(block, width, available = Infinity) {
+      const qrSide = video.sideSpace(block, width);
+      const size = video.metrics(block, 0, qrSide);
+      const fitWidth = block.showEmbed ? Math.max(.35, (available - .2 - size.linkHeight - (qrSide ? 0 : size.qrHeight)) * 16 / 9) : width;
+      const maxMainWidth = Math.min(width - size.w, fitWidth);
+      const mainWidth = Math.min(maxMainWidth, lengthInches(block.mediaWidth, width) || width);
+      return { ...video.metrics(block, mainWidth, qrSide), maxWidth: maxMainWidth + size.w };
+    }
     function estimate(blocks, w) {
       return blocks.reduce((total, block) => {
         if (['background', 'positioned-text', 'footer'].includes(block.type)) return total;
         if (block.type === 'image') return total + mediaBox(block, w).h + .2;
-        if (block.type === 'video') return total + Math.min(w, lengthInches(block.mediaWidth,w) || w) * 9 / 16 + .45;
+        if (block.type === 'video') return total + videoBox(block, w).h + .2;
         if (block.type === 'center' || block.type === 'fit') return total + estimate(block.blocks, w);
         if (block.type === 'columns') { const sizes = columnSizes(block, w); return total + Math.max(...block.columns.map((col, i) => estimate(col, sizes[i]))) + .2; }
         if (block.type === 'list-layout') return total + listGeometry(block, w).height + .2;
@@ -554,7 +578,11 @@
           }
           y += geometry.height + .2;
         } else if (block.type === 'center' || block.type === 'fit') y = stack(block.blocks, x, y, w, y + available, block.type === 'center' ? 'center' : align);
-        else if (block.type === 'video') { const boxWidth=Math.min(w,lengthInches(block.mediaWidth,w)||w,Math.max(2,(available-.25)*16/9)); const h=boxWidth*9/16+.25; elements.push({...block,x,y,w:boxWidth,h});y+=h+.2; }
+        else if (block.type === 'video') {
+          const size = videoBox(block, w, available);
+          elements.push({ ...block, ...size, x, y });
+          y += size.h + .2;
+        }
         else if (block.type === 'image') { const box = mediaBox(block, w, available); elements.push({ ...block, x: x + (w - box.w) * {left:0,center:.5,right:1}[block.mediaAlign || 'center'], y, maxWidth:w, ...box }); y += box.h + .2; }
         else if (block.type === 'table') { const h = estimate([block], w) - .22; elements.push({ ...block, x, y, w, h, fontSize: 19 * scale }); y += h + .22; }
         else {
@@ -564,8 +592,8 @@
             list = { x, y, w, h: 0, items: [], sourceId: block.listId, id: lists.length }; lists.push(list);
           }
           const props = { bold: !!block.heading, heading: block.heading, flowAlignment: block.flowAlignment, code: !!block.code, align, ...(block.bullet ? { listId: list.id } : {}) };
-          props.sourceStart = block.sourceStart; props.sourceEnd = block.sourceEnd;
-          if (block.bullet) addText([{ text: block.bullet }], x + (block.depth || 0) * .22, y, markerWidth, size, { listId: list.id, sourceStart: block.sourceStart, sourceEnd: block.sourceEnd });
+          props.sourceStart = block.sourceStart; props.sourceEnd = block.sourceEnd; props.insertAfterLine = block.insertAfterLine;
+          if (block.bullet) addText([{ text: block.bullet }], x + (block.depth || 0) * .22, y, markerWidth, size, { bulletMarker: true, listId: list.id, sourceStart: block.sourceStart, sourceEnd: block.sourceEnd });
           const h = addText(block.runs, x + indent, y, Math.max(.2, w - indent), size, props);
           if (block.bullet) { list.items.push({ ...block, ...props, y, h, indent, fontSize: size }); list.h = y + h - list.y; }
           y += h + .16;
@@ -765,10 +793,23 @@
     const start = lines.slice(0, sourceLine).reduce((sum, line) => sum + line.length + 1, 0);
     return { start, end: start + line.length, text: replacement };
   }
-  function mediaEdit(text, element, width) {
-    if (!Number.isFinite(width) || width < .1 || width > 40 || element.background) return null;
+  function mediaSource(text, element) {
     const lines = text.split('\n'), start = lines.slice(0, element.sourceStart).reduce((sum, line) => sum + line.length + 1, 0);
     const end = Math.min(text.length, start + lines.slice(element.sourceStart, element.sourceEnd).join('\n').length);
+    return { start, end };
+  }
+  function qrUrlEdit(text, element, value) {
+    const { url, error } = qr.validatedUrl(value);
+    if (!element.qrSvg || error || /[\s\[\]]/.test(url)) return null;
+    const { start, end } = mediaSource(text, element);
+    const original = text.slice(start, end);
+    if (!/^\s*\[qr:[^\]\r\n]*\]/i.test(original)) return null;
+    const replacement = original.replace(/^(\s*\[qr:)[^\]\r\n]*\]/i, (_, prefix) => prefix + url + ']');
+    return { start, end, text: replacement };
+  }
+  function mediaEdit(text, element, width) {
+    if (!Number.isFinite(width) || width < .1 || width > 40 || element.background) return null;
+    const { start, end } = mediaSource(text, element);
     let occurrence = 0;
     const pattern = element.qrSvg ? /(\[qr:[^\]]*\])(?:\{([^}]*)\})?/gi : /(!\[[^\]]*\]\([^)\s]+(?:\s+"[^"]*")?\))(?:\{([^}]*)\})?/g;
     const replacement = text.slice(start, end).replace(pattern, (match, media, attributes = '') => {
@@ -778,12 +819,16 @@
     });
     return replacement === text.slice(start, end) ? null : { start, end, text: replacement };
   }
-  function movableTextEdit(text, element, scene) {
+  function movableTextEdit(text, element, scene, position = {}) {
     if (element.type !== 'text' || element.footer || element.positioned || element.listLayout || !Number.isInteger(element.sourceStart)) return null;
     if(element.listId !== undefined){const list=scene.lists[element.listId];element={...element,...list,sourceStart:Math.min(...list.items.map(item=>item.sourceStart)),sourceEnd:Math.max(...list.items.map(item=>item.sourceEnd)),fontSize:list.items[0].fontSize};}
     const lines = text.split('\n'), start = lines.slice(0, element.sourceStart).reduce((sum, line) => sum + line.length + 1, 0), end = Math.min(text.length, start + lines.slice(element.sourceStart, element.sourceEnd).join('\n').length);
     const percent = value => Math.round(value * 1000) / 10;
-    return { start, end, text: `:::text x=${percent(element.x / scene.width)}% y=${percent(element.y / scene.height)}% width=${percent(element.w / scene.width)}% size=${Math.max(8, Math.min(144, Math.round(element.fontSize / scene.textScale)))} color=#${element.color}\n${text.slice(start, end)}\n:::` };
+    const x = position.x ?? percent(element.x / scene.width);
+    const y = position.y ?? percent(element.y / scene.height);
+    const width = position.width ?? percent(element.w / scene.width);
+    const align = element.align && element.align !== 'left' ? ` align=${element.align}` : '';
+    return { start, end, text: `:::text x=${x}% y=${y}% width=${width}% size=${Math.max(8, Math.min(144, Math.round(element.fontSize / scene.textScale)))} color=#${element.color}${align}\n${text.slice(start, end)}\n:::` };
   }
   function backgroundEdit(text, element, values) {
     const lines = text.split('\n'), line = lines[element.blockStart];
@@ -899,5 +944,5 @@
     return lines.join('\n') + text.slice(meta.prefix.length);
   }
   const starter = '---\ntype: slides\ntheme: classroom\naspect: 16:9\n---\n\n# New lesson\n\nA short introduction to today’s learning.\n\n---\n\n# Investigate\n\n- Observe the example.\n- Test one idea.\n- Record your evidence.\n\n:::notes\nMaterials and teacher reminders go here.\n:::\n\n---\n\n# Reflect\n\nWhat changed your thinking today?\n';
-  return { metadata, parse, scene, reorderEdit, duplicateEdit, deleteEdit, imageTextEdit, overflowEdit, positionEdit, mediaEdit, movableTextEdit, backgroundEdit, footerInsertionEdit, footerEdit, listLayoutEdit, listTypeEdit, headingAlignmentEdit, setting, themes, starter, plain, blocksFromMarkdown };
+  return { metadata, parse, scene, reorderEdit, duplicateEdit, deleteEdit, imageTextEdit, overflowEdit, positionEdit, mediaEdit, qrUrlEdit, movableTextEdit, backgroundEdit, footerInsertionEdit, footerEdit, listLayoutEdit, listTypeEdit, headingAlignmentEdit, setting, themes, starter, plain, blocksFromMarkdown };
 });

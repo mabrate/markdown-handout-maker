@@ -14,7 +14,7 @@ let recoveryStore;
 const recovery = () => recoveryStore || (recoveryStore = new RecoveryStore(path.join(app.getPath('userData'), 'recovery')));
 let mainWindow; let currentRoot = null;
 let googleSession = null;
-let editorWrapLines = false;
+let editorWrapLines = true;
 let editorShowWhitespace = false;
 let handoutTheme = 'default';
 let documentMode = 'handout';
@@ -92,7 +92,7 @@ async function refreshApplicationMenu() {
       { label: 'Toggle Handout Files Panel', click: () => sendMenuCommand('toggle-panel', 'file') },
       { label: 'Toggle Markdown Editor Panel', click: () => sendMenuCommand('toggle-panel', 'editor') },
       { type: 'separator' },
-      { label: 'Wrap Lines', accelerator: 'Ctrl+W', type: 'checkbox', checked: editorWrapLines, click: menuItem => { editorWrapLines = menuItem.checked; sendMenuCommand('wrap-lines', editorWrapLines); } },
+      { id: 'wrap-lines', label: 'Wrap Lines', accelerator: 'Ctrl+W', type: 'checkbox', checked: editorWrapLines, click: menuItem => { editorWrapLines = menuItem.checked; sendMenuCommand('wrap-lines', editorWrapLines); } },
       { label: 'Show Whitespace', type: 'checkbox', checked: editorShowWhitespace, click: menuItem => { editorShowWhitespace = menuItem.checked; sendMenuCommand('show-whitespace', editorShowWhitespace); } },
       { type: 'separator' }, { label: 'Page Layout', enabled: documentMode !== 'slides', submenu: layouts.map(([label, value]) => ({ label, click: () => sendMenuCommand('set-layout', value) })) },
       { label: 'Handout Theme', enabled: documentMode !== 'slides', submenu: [
@@ -280,6 +280,7 @@ ipcMain.handle('document:mode', async (_event, mode, theme, context) => {
   if (!['handout', 'slides'].includes(mode)) throw Error('Unknown document mode.');
   documentMode = mode;
   if (context) documentContext = { hasDocument: context.hasDocument === true, saved: context.saved === true };
+  if (typeof context?.wrapLines === 'boolean') editorWrapLines = context.wrapLines;
   if (['default', 'classic', 'modern', 'spacious'].includes(theme)) handoutTheme = theme;
   await refreshApplicationMenu();
 });

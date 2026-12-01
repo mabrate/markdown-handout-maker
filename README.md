@@ -116,10 +116,29 @@ remain playable. Click **Exit presentation** or press **Esc** to restore the
 workspace, including panel widths and visibility, editor selection, and your
 place in the handout. Presentation does not change the Markdown or save edits.
 
-Click preview text to select its Markdown source. List items, nested items,
-checklists, question choices, and Markdown table rows use their original source
-locations, so repeated wording does not jump to the first occurrence. The editor
-reveals the selected item's beginning with line wrapping accounted for.
+Click an element in the preview to outline it and highlight its Markdown source.
+Press **Delete** with an element selected to remove it in one undoable edit.
+Deleting a selected table cell clears its contents and keeps the table structure.
+Double-click supported text to edit the rendered element directly in the preview
+using its fonts and styling.
+This works on headings, paragraphs, list items, question prompts, and plain
+table cells. Click outside the element to save one undoable edit. Press **Esc**
+to discard the draft. In a list, **Enter** splits the item at the caret and
+continues editing in the next bullet. Press **Enter** on an empty item to finish
+the list. Click another item or use the arrow keys at the edge of the text to
+move between items while staying in the list.
+
+Select text in the preview to highlight the corresponding text in Markdown.
+To link selected words within one paragraph or list item, press **Ctrl+K**
+(**Cmd+K** on Mac) or use **Insert → Link**.
+
+While editing a table cell, **Tab** and **Shift+Tab** move through cells in
+reading order. **Enter** moves down a row and **Shift+Enter** moves up. Use the
+arrow keys at the edge of the cell text to move to an adjacent editable cell.
+Moving to another cell saves the current edit.
+
+Preview selection uses the original source locations for nested items and
+repeated text. Editing in the preview works with the Markdown pane collapsed.
 
 Handout preview clicks also open contextual settings for images, QR codes,
 questions, grids, drawing/answer spaces, and Markdown table column
@@ -148,7 +167,7 @@ or another supporting file does not rewrite links in other documents.
 
 When leaving an edited handout, choose **Save**, **Discard**, or **Cancel**.
 Switching between open tabs preserves their unsaved edits. Hover a web link in
-the handout preview for the **Ctrl-click** hint (⌘-click also works on Mac).
+the handout preview for the **Shift-click** hint (⌘-click also works on Mac).
 
 ## Google Drive and Google Docs
 
@@ -254,6 +273,8 @@ With Playwright and its Chromium browser installed, run
 set `CHROME_PATH` to its executable. `PLAYWRIGHT_MODULE` optionally selects an
 existing Playwright package. This check uses a mocked desktop bridge; native
 macOS focus and selection behavior should also be checked in the packaged app.
+Run `node tests/test-preview-editing.cjs` with the same setup to check inline text
+editing. Set `NATIVE_ELECTRON=1` to run that check in Electron.
 
 With the same browser setup and `pdftotext` installed, run
 `node tests/test-handout-settings.cjs` to check contextual handout editing,
@@ -345,7 +366,23 @@ and slide decks. Unsupported entries and their groups are grayed out:
   into the existing `images/` import folder. Cancel keeps the document unchanged.
 - **Link…** (Cmd/Ctrl+K) inserts a web link. **Link to Heading…** / **Link to Slide…**
   inserts an internal link. **File → New Example Handout** creates a separate
-  example document. **Fit content** is available in the slide preview toolbar.
+  example document.
+
+Right-click or **Ctrl-click** the preview to open the radial insert menu. Hover
+over **Text**, **Media**, **Layout**, or **Questions** (**Slide** in a deck) to
+reveal an outer ring of options. Click outside the menu or press **Esc** to
+close it. With the preview focused, **Shift+F10** opens the menu from the
+keyboard. Use Left and Right to choose a category, then Down to enter its
+options.
+
+In handouts, new blocks go after the preview block you clicked. In a deck,
+right-click and Ctrl-click insert new blocks at the bottom of the current slide.
+Hover over a slide element and click its **+** to open the same menu and insert
+after that element. You can also select the element and press **Insert**.
+In Slides mode, **Fit content**, **Footer**, and **Present** are above the thumbnails.
+
+Long lines soft-wrap in the Markdown editor by default. Change **View → Wrap
+Lines** to control wrapping. The app remembers the choice across launches.
 
 Shared commands use the same editable Markdown in either format. Columns and
 cards use `:::grid` / `:::cell`; both renderers also accept `:::columns` /
@@ -437,8 +474,9 @@ content block. There is no slide layout selector.
 
 Use `:::background` around one Markdown image for a full-slide, cropped background.
 Use `:::text x=10% y=65% width=80% size=54 color=white` around text to position it
-over the image. Optional background overlays improve contrast. Click positioned
-text to reveal Move and Width handles; dragging updates the Markdown. Both blocks
+over the image. Optional background overlays improve contrast. Click slide text
+to reveal its move handle, then drag to position it freely. Positioned text
+also has a width handle. Dragging updates the Markdown. Both blocks
 work in presenting, PDF, and editable PowerPoint export. Click a background or text
 block, or put the editor cursor inside it, to open contextual settings for image
 cropping, overlays, text size, color, fonts, alignment, and position. Use
@@ -448,9 +486,8 @@ See the slide guide for the full syntax and examples.
 Only the current slide is shown in the preview. Move the editor cursor to another
 slide, click a thumbnail, or choose **Previous slide** / **Next slide**. Drag thumbnails
 to reorder complete slides and their notes directly in the Markdown. Undo/Redo is
-available from the preview; Alt+Shift+Left/Right moves a focused thumbnail. Templates
-include Blank content, Bell-ringer, Fullscreen image with text, and Title slide,
-all ordinary editable Markdown. QR codes and image widths use the handout syntax;
+available from the preview; Alt+Shift+Left/Right moves a focused thumbnail.
+QR codes and image widths use the handout syntax;
 resize them proportionally in the preview. Markdown tables remain native editable
 PowerPoint tables, and checklists and grid/cell blocks are also supported.
 Choose the slide theme and aspect ratio in **Settings… → Document** (also
@@ -458,8 +495,10 @@ available through **File → Document settings…**). Themes are Classroom, Ligh
 and Dark, with 16:9 or 4:3 aspect ratios. Apply updates the document and preview;
 Cancel leaves them unchanged. New slide templates use the applied theme.
 
-The preview toolbar uses **Insert slide** to add the selected template after the
-current slide; **Append slide** adds it at the end. Right-click a slide thumbnail
+Hover between thumbnails to reveal **+**. Click it to add a heading and
+paragraph at that spot, or hover over the circle for more templates. The gap
+after the last thumbnail adds to the end of the deck. With a **+** focused,
+press Down Arrow to open its templates. Right-click a slide thumbnail
 or its preview background/text for **Create columns** (when applicable),
 **Duplicate slide**, or **Delete slide**. Deleting a slide removes its content
 and notes in one undoable edit. Deleting the final slide leaves a blank slide.
@@ -507,17 +546,22 @@ Set `NATIVE_ELECTRON=1` to run the same check in Electron with real image files.
 
 ## Embedded videos
 
-Handouts and slides accept `[youtube:URL]` and `[video:media/clip.mp4]` on their
-own lines, optionally followed by `{width=5in}`. YouTube also accepts `start=30`
-in seconds. Use the corresponding Insert menu entries, or preview a local
-video in the file browser and choose **Insert video**. YouTube loads on click;
-local videos play offline from the open lesson folder. MP4 is recommended;
-other recognized video formats depend on platform/codec support.
+Choose **Media → YouTube Video** in the radial menu to enter a URL and choose
+whether to show the player, clickable URL, and QR code. Select the video in
+the preview to change those options or set **Video width**. Use **QR placement**
+to put the code below, to the left, or to the right of the player. In Slides mode,
+you can also drag the selected video’s resize handle. Leaving the width blank
+fits the video to the available space. The player keeps its 16:9 aspect ratio.
+
+The options are saved on the same Markdown line as the video, for example
+`[youtube:URL]{width=5in start=30 qr=true qr-placement=right}`. Set `embed=false` or `link=false`
+to hide the player or clickable URL. YouTube loads on click. Local videos
+play offline and use `[video:media/clip.mp4]` with an optional `width`.
 
 Players work in slide presentation mode without advancing the slide when used.
-PDFs and printing show reference cards. PowerPoint exports embed local video
-files and include YouTube online video objects; check playback in the intended
-PowerPoint version. The syntax guides include examples and export details.
+PDFs and printing replace enabled players with reference cards and include
+enabled URLs and QR codes. PowerPoint exports enabled players, URLs, and QR
+codes. Check playback in the intended PowerPoint version.
 
 Video regressions: `node tests/test-videos-browser.cjs` (Chrome/Playwright and
 `pdftotext`) and `node tests/test-videos-electron.cjs` (Electron/Playwright).
@@ -540,16 +584,16 @@ the same checks in Electron; the browser version accepts `CHROME_PATH`.
 
 ### Slide footer blocks
 
-Click **Footer** in the slide preview toolbar, or choose **Insert → Slide
-Elements → Footer**. If the slide has no footer, this creates a starter footer
-and opens its settings. The starter text is selected in Markdown so you can
+Choose **Slide → Footer** in the radial menu, or **Insert → Slide Elements →
+Footer** in the menu bar, to add a starter footer and open its settings. The
+starter text is selected in Markdown so you can
 replace it. The new footer applies only to that slide; enable **Continue on
 following slides** to reuse it. If a footer already exists or is inherited, the
-button opens its settings without creating another. Hidden footers remain hidden
+**Footer** button above the thumbnails opens its settings. Hidden footers remain hidden
 until you change **Hide footer**. Creation and edits support Undo.
 
-The slide preview toolbar also contains **Fit content** and a separate **Present** icon; F5
-starts presentation. Slide syntax help is under **Help → Slide Syntax Guide**.
+Click **Present** above the slide thumbnails or press F5 to start the slideshow.
+Slide syntax help is under **Help → Slide Syntax Guide**.
 
 You can also place a footer block anywhere within a slide. Each image or paragraph gets an
 equal-width cell across the footer, in source order; separate paragraphs with a
@@ -590,8 +634,9 @@ ordinary Markdown paragraphs (including bold, italic, links) and images.
 
 ### Edit images in bundled Vector Lab
 
-Right-click a local PNG, JPG, or SVG in the preview or file browser and choose
-**Edit in Vector Lab**. The standalone editor opens in its own window and works
+Select a local PNG, JPG, or SVG in the preview and click **Edit in Vector Lab**
+in the image settings. The command is also in the file browser’s context menu.
+The standalone editor opens in its own window and works
 offline. **Save back to slideshow** updates the original image and refreshes
 the preview; every slide using that file updates. You are prompted before
 replacing the image. Closing with unsaved changes asks before discarding them.

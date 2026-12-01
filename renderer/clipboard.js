@@ -22,6 +22,28 @@
     return rows;
   }
   const escape = text => text.replace(/([\\`*_{}\[\]<>])/g, '\\$1');
+  function tableCells(row) {
+    const cells = [];
+    let start = 0;
+    for (const match of row.matchAll(/(\\*)\|/g)) {
+      if (match[1].length % 2) continue;
+      const end = match.index + match[1].length;
+      cells.push({ start, end });
+      start = end + 1;
+    }
+    cells.push({ start, end: row.length });
+    const blank = ({ start, end }) => !row.slice(start, end).trim();
+    if (blank(cells[0])) cells.shift();
+    if (cells.length && blank(cells.at(-1))) cells.pop();
+    return cells.map(({ start, end }) => {
+      const cell = row.slice(start, end);
+      if (!cell.trim()) {
+        const middle = start + Math.floor(cell.length / 2);
+        return { start: middle, end: middle };
+      }
+      return { start: start + cell.length - cell.trimStart().length, end: start + cell.trimEnd().length };
+    });
+  }
   function table(rows, { preserveMarkdown = false } = {}) {
     if (!rows.length) return '';
     const width = rows.reduce((max, row) => Math.max(max, row.length), 0);
@@ -60,6 +82,6 @@
     }
     return walk(doc.body).replace(/\n{3,}/g, '\n\n').trim();
   }
-  const api = { delimited, table, worksheetTable, htmlToMarkdown };
+  const api = { delimited, table, tableCells, worksheetTable, htmlToMarkdown };
   if (typeof module === 'object') module.exports = api; else root.HandoutClipboard = api;
 })(typeof window === 'object' ? window : globalThis);

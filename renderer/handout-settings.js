@@ -1,9 +1,9 @@
 /* Contextual handout controls edit supported Markdown, never preview-only styles. */
 (function (root, factory) {
-  const api = factory();
+  const api = factory(typeof module === 'object' ? require('./video-block') : root.HandoutVideo);
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.HandoutSettings = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (video) {
   'use strict';
   const patterns = {
     image: /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)(?:\{([^}]*)\})?/g,
@@ -40,6 +40,10 @@
   function read(text, target) {
     const lines = text.split('\n'), line = lines[target.line];
     if (line === undefined) return null;
+    if (target.kind === 'video') {
+      const block = video.parse(line);
+      return block && !block.error ? { ...target, ...block } : null;
+    }
     const offset = lines.slice(0, target.line).reduce((sum, value) => sum + value.length + 1, 0);
     if (patterns[target.kind]) {
       const content = lines.slice(target.line, target.endLine || target.line + 1).join('\n');
@@ -66,6 +70,7 @@
     return { ...target, start: offset, end: offset + line.length, attrs, answers, points: get('points') || '', lines: Number(get('lines')) || 3, type: get('type') || 'mc', columns: get('widths')?.split(',').length || Number(get('columns')) || target.defaultColumns || 2, widths: get('widths') || '', cards: /(?:^|\s)cards(?:\s|$)/.test(attrs) };
   }
   function edit(text, target, key, value) {
+    if (target.kind === 'video') return video.edit(text, target.line, { [key]: value });
     const item = read(text, target);
     if (!item) return null;
     let replacement;
@@ -119,29 +124,36 @@
     }
     return { start: item.start, end: item.end, text: replacement };
   }
-  function mount({ source, preview, previewPanel, edit: replace, isSlides }) {
+  function mount({ source, preview, previewPanel, edit: replace, isSlides, imageEditButton }) {
     const panel = document.createElement('div'); panel.className = 'handout-inspector'; panel.hidden = true; panel.setAttribute('aria-label','Handout settings');
     previewPanel.insertBefore(panel,preview);
-    let targets = [], version = source.value;
-    const hide = () => { panel.hidden = true; targets = []; };
+    let targets = [], version = source.value, imageUrl;
+    const hide = () => { panel.hidden = true; targets = []; imageUrl = null; };
     function update(target,key,value,input) {
       if (source.value !== version || isSlides()) { hide(); return; }
       const change = edit(source.value,target,key,value);
+      if (change?.error) return change;
       if (!change) { input?.setCustomValidity('Use a valid value for this setting.'); input?.reportValidity(); return; }
       const delta = change.text.split('\n').length - source.value.slice(change.start,change.end).split('\n').length;
       for (const selected of targets) {
         if (selected.line > target.line) selected.line += delta;
         if (selected.endLine > target.line) selected.endLine += delta;
       }
+      if (target.kind === 'image' && key === 'path') imageUrl = null;
       source.setSelectionRange(change.start,change.end); replace(change.text,0); version = source.value;
       build();
     }
     function build() {
       panel.replaceChildren();
+      let imageSettings = false;
       for (const target of targets) {
         const item = read(source.value,target); if (!item) continue;
         const group = document.createElement('div'); group.className = 'handout-settings-group';
-        const title = document.createElement('strong'); title.textContent = {image:'Image',qr:'QR code',space:'Drawing space',lines:'Answer lines',table:`Table column ${item.column+1}`,question:'Question',grid:'Grid'}[item.kind]; group.append(title);
+        if (item.kind !== 'qr') {
+          const title = document.createElement('strong');
+          title.textContent = {video:'Video',image:'Image',space:'Drawing space',lines:'Answer lines',table:`Table column ${item.column+1}`,question:'Question',grid:'Grid'}[item.kind];
+          group.append(title);
+        }
         function field(label,key,value,config={}) {
           const wrapper=document.createElement('label'); wrapper.textContent=label+' ';
           const input=document.createElement(config.values?'select':'input'); input.setAttribute('aria-label',label);
@@ -150,14 +162,29 @@
           input.value=value; if(config.type==='checkbox')input.checked=!!value;
           if(config.placeholder)input.placeholder=config.placeholder;
           input.oninput=()=>input.setCustomValidity('');
-          input.onchange=()=>{if(input.checkValidity())update(target,key,input.type==='checkbox'?input.checked:input.value,input);else input.reportValidity();};
+          input.onchange = () => {
+            if (!input.checkValidity()) { input.reportValidity(); return; }
+            const value = input.type === 'checkbox' ? input.checked : input.value;
+            update(target, key, config.unit && value !== '' ? value + config.unit : value, input);
+          };
           wrapper.append(input); group.append(wrapper); return input;
         }
-        if (['image','qr'].includes(item.kind)) {
-          if(item.kind==='image'){field('Image path','path',item.path);field('Alt text','alt',item.alt);}
-          else field('QR URL','url',item.url,{type:'url'});
-          const width=field('Width','width',item.width,{placeholder:item.kind==='qr'?'1.5in (default)':'Automatic'});width.title='Use in, cm, mm, px, or %, for example 2in. Leave blank for automatic sizing.';
+        if (item.kind === 'video') {
+          video.addSettings(group, item, changes => {
+            const [[key, value]] = Object.entries(changes);
+            return update(target, key, value);
+          });
+        } else if (item.kind === 'qr') {
+          const inches = /in$/i.test(item.width) ? parseFloat(item.width) : item.displayWidth || 1.5;
+          field('QR Code width (in)', 'width', inches, { type: 'number', min: 0, step: 'any', unit: 'in' });
+          field('URL', 'url', item.url, { type: 'url' });
+        } else if (item.kind === 'image') {
+          field('Image path','path',item.path);field('Alt text','alt',item.alt);
+          const width=field('Width','width',item.width,{placeholder:'Automatic'});width.title='Use in, cm, mm, px, or %, for example 2in. Leave blank for automatic sizing.';
           field('Placement','float',item.float,{values:[['','In flow'],['float-left','Float left'],['float-right','Float right']]});
+          imageSettings = true;
+          const vector = imageEditButton?.(item.path, imageUrl);
+          if (vector) group.append(vector);
         } else if(item.kind==='question') {
           field('Points','points',item.points,{type:'number',min:0,max:100,step:.5,placeholder:'Optional'});
           if(!['mc','true-false'].includes(item.type))field('Answer lines','lines',item.lines,{type:'number',min:1,max:30});
@@ -176,17 +203,35 @@
         }
         panel.append(group);
       }
+      const vector = !imageSettings && imageUrl && imageEditButton?.(null, imageUrl);
+      if (vector) panel.append(vector);
       panel.hidden = !panel.childElementCount;
-      if (!panel.hidden) {const close=document.createElement('button');close.type='button';close.textContent='Close settings';close.onclick=hide;panel.append(close);}
+      if (!panel.hidden) {
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.textContent = targets.length === 1 && targets[0].kind === 'qr' ? '×' : 'Close settings';
+        close.setAttribute('aria-label', 'Close settings');
+        close.onclick = hide;
+        panel.append(close);
+      }
     }
     function show(target) {
       if(isSlides()){hide();return;}
       targets=[];version=source.value;
+      imageUrl = target.closest('img')?.src;
       const mapped=target.closest('[data-source-start][data-source-end]');
-      if(!mapped){hide();return;}
+      if(!mapped){build();return;}
       function add(node,kind,occurrence=0,extra={}){if(!node)return;const item={kind,line:Number(node.dataset.sourceStart),endLine:Number(node.dataset.sourceEnd),occurrence,...extra};if(read(source.value,item))targets.push(item);}
       const media=target.closest('img[data-image-path],.qr-code,.qr-code-error');
-      if(media){const kind=media.matches('img')?'image':'qr';const selector=kind==='image'?'img[data-image-path]':'.qr-code,.qr-code-error';const owner=media.closest('[data-source-start][data-source-end]');const siblings=owner.matches(selector)?[owner]:Array.from(owner.querySelectorAll(selector));add(owner,kind,Math.max(0,siblings.indexOf(media)));}
+      if (target.closest('.video-block')) add(target.closest('.video-block'), 'video');
+      else if (media) {
+        const kind = media.matches('img') ? 'image' : 'qr';
+        const selector = kind === 'image' ? 'img[data-image-path]' : '.qr-code,.qr-code-error';
+        const owner = media.closest('[data-source-start][data-source-end]');
+        const siblings = owner.matches(selector) ? [owner] : [...owner.querySelectorAll(selector)];
+        const displayWidth = media.matches('.qr-code') ? Number((parseFloat(getComputedStyle(media).width) / 96).toFixed(2)) : undefined;
+        add(owner, kind, Math.max(0, siblings.indexOf(media)), { displayWidth });
+      }
       else if(target.closest('.drawing-space,.answer-lines,.inline-answer')){
         const space=target.closest('.drawing-space');const selector=space?'.drawing-space':'.answer-lines:not(.inline-followups),.inline-answer';const item=target.closest(selector);const siblings=mapped.matches(selector)?[mapped]:Array.from(mapped.querySelectorAll(selector));add(mapped,space?'space':'lines',Math.max(0,siblings.indexOf(item)));
       } else if(target.closest('td,th'))add(target.closest('table[data-source-start]'),'table',0,{column:target.closest('td,th').cellIndex});
@@ -196,7 +241,7 @@
       build();
     }
     source.addEventListener('editor:content-loaded',hide);
-    return {show,refresh(){if(isSlides()||source.value!==version)hide();else if(targets.length)build();},hide};
+    return {show,refresh(){if(isSlides()||source.value!==version)hide();else if(targets.length||imageUrl)build();},hide};
   }
   return {read,edit,mount};
 });

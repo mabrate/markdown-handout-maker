@@ -21,23 +21,54 @@ let totalPoints = 0;
 
 let currentDocumentPath = null;
 let lastDocumentMode;
+let insertWheel;
+let previewEditing;
 const slideStudio = window.SlideStudio.mount({ source, preview, previewPanel, pageCount,
   edit: replaceEditorSelection, pptx: exportSlidesPowerPoint, pdf: exportHandout, video: videoAssetUrl, refresh: render,
+  beginPresentation() { insertWheel?.close(); previewEditing?.clear(); },
+  openInsertAfter: (event, element) => insertWheel?.openAfter(event, element),
+  insertBlock: insertPreviewBlock,
+  imageEditButton: vectorImageButton,
+  navigateElement(target) {
+    const range = previewEditing?.select(target);
+    if (!range) return false;
+    source.dispatchEvent(new CustomEvent('editor:reveal-lines', { detail: { startLine: range.first, endLine: range.endLine } }));
+    return true;
+  },
+  afterPreviewDraft: update => previewEditing ? previewEditing.afterDraft(update) : update(),
   guide: () => document.dispatchEvent(new Event('slides:guide'))
 });
 const internalLinks = window.HandoutLinks.mount({ source, preview, previewPanel, slideStudio,
-  edit: replaceEditorSelection, refresh: render, status: statusText
+  edit: replaceEditorSelection, insertBlock: insertPreviewBlock, refresh: render, status: statusText
 });
-const handoutInspector = window.HandoutSettings.mount({source, preview, previewPanel, edit: replaceEditorSelection, isSlides: isSlideDocument});
+const handoutInspector = window.HandoutSettings.mount({source, preview, previewPanel, edit: replaceEditorSelection, isSlides: isSlideDocument,
+  imageEditButton: (path, url) => vectorImageButton((path && slideImageUrl(path)) || url)});
 const handoutPresenter = window.HandoutPresentation.mount({ source, preview, previewPanel, prepare: render,
-  hideTools() { handoutInspector.hide(); document.querySelector('.media-resize-outline')?.remove(); }
+  hideTools() { insertWheel?.close(); previewEditing?.clear(); handoutInspector.hide(); document.querySelector('.media-resize-outline')?.remove(); }
 });
 function isSlideDocument() { return window.HandoutSlides.metadata(source.value).enabled; }
+function insertContext(mode = isSlideDocument() ? 'slides' : 'handout') {
+  return { mode, hasDocument: !source.disabled, saved: !!currentDocumentPath };
+}
 function pdfLayout() { return isSlideDocument() ? (window.HandoutSlides.parse(source.value).settings.aspect === '4:3' ? 'slides-standard' : 'slides-wide') : layoutSelect.value; }
 function slideImageUrl(src) {
   if (/^data:image\/(png|jpeg|gif|webp);base64,/i.test(src)) return src;
   let decoded; try { decoded = decodeURIComponent(src); } catch { decoded = src; }
   return assetMap.get(src) || assetMap.get(decoded) || '';
+}
+function vectorImageAction(src) {
+  const desktop = window.handoutDesktop;
+  if (!desktop?.editInVectorLab || !/^file:.*\.(png|svg|jpe?g)(?:[?#]|$)/i.test(src)) return null;
+  const url = new URL(src);
+  url.search = ''; url.hash = '';
+  return () => desktop.editInVectorLab(url.href).catch(error => { statusText.textContent = error.message; });
+}
+function vectorImageButton(src) {
+  const action = vectorImageAction(src);
+  if (!action) return null;
+  const button = document.createElement('button');
+  button.type = 'button'; button.textContent = 'Edit in Vector Lab'; button.onclick = action;
+  return button;
 }
 async function exportSlidesPowerPoint() {
   if (!isSlideDocument()) { statusText.textContent = 'Open a slide deck to export PowerPoint.'; return; }
@@ -90,10 +121,11 @@ Teacher answer
 :::
 
 `,
+  paragraph: "Add your text here.\n\n",
   heading: "## New section\n\n",
+  "bulleted-list": "- First item\n- Second item\n\n",
   checklist: ":::checklist\n- First checklist item\n- Second checklist item\n- Third checklist item\n:::\n\n",
   question: ":::question type=short lines=3\nWhat is the answer?\n:::answer\nTeacher answer\n:::\n\n",
-  youtube: "[youtube:https://www.youtube.com/watch?v=M7lc1UVf-VE]\n\n",
   video: "[video:media/clip.mp4]\n\n",
   "multiple-choice": ":::question type=mc\nWhich answer is correct?\n- First choice\n- Correct choice *\n- Third choice\n:::\n\n",
   lines: "{{lines:3}}\n\n",
@@ -122,14 +154,14 @@ function makeColumns(format, widths, cards = false) {
   return window.HandoutSelectionConversion.grid(values.map((_, index) => `Column ${index + 1}`), `widths=${widths}`, cards) + '\n\n';
 }
 
-function replaceEditorSelection(text, caretOffset = text.length, range) {
+function replaceEditorSelection(text, caretOffset = text.length, range, { focus = true } = {}) {
   source.dispatchEvent(new Event('editor:before-edit'));
   const { start = source.selectionStart, end = source.selectionEnd } = range || {};
   source.setRangeText(text, start, end, "end");
   const caret = start + Math.max(0, Math.min(text.length, caretOffset));
   source.setSelectionRange(caret, caret);
   source.dispatchEvent(new Event("input", { bubbles: true }));
-  source.focus();
+  if (focus) source.focus();
   // Textareas can finish scrolling the new caret after the input event.
   // Let Electron's editor overlays copy that final position on the next frame.
   requestAnimationFrame(() => source.dispatchEvent(new Event("editor:programmatic-edit-complete")));
@@ -143,6 +175,15 @@ function wrapEditorSelection(opening, closing) {
 
 function insertSnippet(text) {
   replaceEditorSelection(text);
+}
+
+function insertPreviewBlock(text, offset) {
+  const before = source.value.slice(0, offset), after = source.value.slice(offset);
+  const padBefore = !before || before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
+  const padAfter = !after ? '\n' : after.startsWith('\n') ? '\n' : '\n\n';
+  const block = padBefore + text.trimEnd();
+  source.focus({ preventScroll: true });
+  replaceEditorSelection(block + padAfter, block.length, { start: offset, end: offset });
 }
 
 function makeTable(format, rows, columns) {
@@ -181,7 +222,7 @@ function makeRubric(title, criteria) {
   return `## ${title.trim() || "Rubric"}\n\n| Criterion | Exceeds | Meets | Beginning |\n| --- | --- | --- | --- |\n${rows.length ? rows.join("\n") : "| Criterion 1 |  |  |  |"}\n\n`;
 }
 
-function openSnippetDialog(kind, selectionQuestion) {
+function openSnippetDialog(kind, selectionQuestion, questionType, blockOffset) {
   const original = source.value, documentPath = currentDocumentPath, slideMode = isSlideDocument();
   const start = source.selectionStart, end = source.selectionEnd;
   const overlay = document.createElement("div");
@@ -195,24 +236,50 @@ function openSnippetDialog(kind, selectionQuestion) {
     }
     source.setSelectionRange(start, end);
     const form = event.currentTarget;
-    const insert = text => selectionQuestion ? selectionQuestion.apply(text.trimEnd()) : insertSnippet((slideMode ? "\n" : "") + text);
+    const insert = text => {
+      if (selectionQuestion) selectionQuestion.apply(text.trimEnd());
+      else if (blockOffset !== undefined) insertPreviewBlock(text, blockOffset);
+      else insertSnippet((slideMode ? "\n" : "") + text);
+    };
     const format = slideMode ? 'markdown' : form.elements.format?.value;
     if (kind === "question") insert(makeQuestion(form.elements.type.value, form.elements.prompt.value, form.elements.points.value, form.elements.lines?.value, form.elements.content?.value || "", form.elements.correct?.value || "0", form.elements.answer?.value || ""));
     else if (kind === "rubric") insert(makeRubric(form.elements.title.value, form.elements.criteria.value));
     else if (kind === "columns") insert(makeColumns(format, form.elements.widths.value, form.elements.cards.checked));
     else if (kind === "table") insert(makeTable(format, Number(form.elements.rows.value), Number(form.elements.columns.value)));
+    else if (kind === 'youtube') {
+      const { url, width, embed, link, qr, qrPlacement } = form.elements;
+      const video = window.HandoutVideo.withOptions(`[youtube:${url.value.trim()}]`, {
+        width: width.value.trim(), embed: embed.checked, link: link.checked, qr: qr.checked, 'qr-placement': qrPlacement.value
+      });
+      if (video.error) { form.querySelector('[role="alert"]').textContent = video.error; return; }
+      insert(video.text + '\n\n');
+    }
     close();
   };
   const shells = {
+    youtube: `<h2 id="snippet-dialog-title">Insert YouTube video</h2><div class="form-grid">
+      <label class="form-wide">YouTube URL or video ID<input name="url" required></label>
+      <label class="form-wide">Video width<input name="width" placeholder="Auto, or 4in"></label>
+      <label class="checkbox-field form-wide"><input type="checkbox" name="embed" checked> Embed player</label>
+      <label class="checkbox-field form-wide"><input type="checkbox" name="link" checked> Show clickable URL</label>
+      <label class="checkbox-field form-wide"><input type="checkbox" name="qr"> Show QR code</label>
+      <label class="form-wide">QR placement<select name="qrPlacement" aria-label="QR placement" disabled>
+        <option value="below">Below</option><option value="left">Left</option><option value="right">Right</option>
+      </select></label>
+      <p class="image-rename-error form-wide" role="alert"></p></div>`,
     question: `<h2 id="snippet-dialog-title">Insert a question</h2><p class="app-dialog-description" id="question-guidance">Choose a question type. The options below will adapt to match it.</p><div class="form-grid question-form-grid"><div class="form-wide question-control-row"><label class="question-type-field">Question type<select name="type"><option value="short">Short answer</option><option value="mc">Multiple choice</option><option value="true-false">True / false</option></select></label><label class="compact-field">Points <span class="field-hint">optional</span><input name="points" type="number" min="0" max="100" placeholder="0"></label><label class="compact-field" data-question-field="lines">Answer lines<input name="lines" type="number" min="1" max="30" value="3"></label></div><label class="form-wide">Question prompt<input name="prompt" value="Write your response here." required></label><label class="form-wide" data-question-field="answer">Teacher answer <span class="field-hint">shown only when answers are toggled on</span><textarea name="answer" rows="3" placeholder="Enter the expected answer (optional)"></textarea></label><label class="form-wide" data-question-field="choices" hidden>Answer choices <span class="field-hint">one choice per line; add an asterisk (*) after the correct answer</span><textarea name="content" rows="5" placeholder="Choice 1&#10;Correct choice *&#10;Choice 3"></textarea></label><fieldset class="form-wide true-false-answer" data-question-field="true-false" hidden><legend>Correct answer</legend><label><input name="correct" type="radio" value="0" checked> True</label><label><input name="correct" type="radio" value="1"> False</label></fieldset></div>`,
     rubric: `<h2 id="snippet-dialog-title">Insert a rubric</h2><p class="app-dialog-description">Add one criterion per line. Separate the four columns with vertical bars.</p><div class="form-grid"><label class="form-wide">Rubric title<input name="title" value="Assessment Rubric"></label><label class="form-wide">Criteria<textarea name="criteria" rows="6" placeholder="Scientific reasoning | Thorough explanation | Clear explanation | Needs support"></textarea></label></div>`,
     columns: `<h2 id="snippet-dialog-title">Insert columns</h2><p class="app-dialog-description">Choose a layout, then decide whether each column needs a visible box.</p><div class="form-grid"><label>Format<select name="format"><option value="markdown">Markdown</option><option value="html">HTML</option></select></label><label>Column widths<select name="widths"><option value="1/2,1/2">Two equal</option><option value="1/3,2/3">One third + two thirds</option><option value="2/3,1/3">Two thirds + one third</option><option value="1/4,1/4,1/2">Quarter + quarter + half</option><option value="1/4,1/4,1/4,1/4">Four equal</option></select></label><label class="checkbox-field form-wide"><input name="cards" type="checkbox"> Draw a box around each column</label></div>`,
     table: `<h2 id="snippet-dialog-title">Insert a table</h2><p class="app-dialog-description">Set the table size. HTML format allows custom column widths in the generated markup.</p><div class="form-grid"><label>Format<select name="format"><option value="markdown">Markdown</option><option value="html">HTML</option></select></label><label>Body rows<input name="rows" type="number" min="1" max="20" value="3"></label><label>Columns<input name="columns" type="number" min="2" max="10" value="3"></label></div>`
   };
-  const actionLabels = { question: "Insert question", rubric: "Insert rubric", columns: "Insert columns", table: "Insert table" };
+  const actionLabels = { question: "Insert question", rubric: "Insert rubric", columns: "Insert columns", table: "Insert table", youtube: "Insert video" };
   overlay.innerHTML = `<form class="app-dialog snippet-dialog" role="dialog" aria-modal="true" aria-labelledby="snippet-dialog-title"><header>${shells[kind].match(/<h2[\s\S]*?<\/h2>/)?.[0] || ""}<button type="button" class="app-dialog-close" aria-label="Close">×</button></header>${shells[kind].replace(/<h2[\s\S]*?<\/h2>/, "")}<footer><button type="button" class="button secondary snippet-cancel">Cancel</button><button type="submit" class="button primary">${actionLabels[kind]}</button></footer></form>`;
   document.body.append(overlay);
   const form = overlay.querySelector("form");
+  if (kind === 'youtube') {
+    const { qr, qrPlacement } = form.elements;
+    qr.addEventListener('change', () => { qrPlacement.disabled = !qr.checked; });
+  }
   if (slideMode && ['table', 'columns'].includes(kind)) { form.elements.format.value = 'markdown'; form.elements.format.closest('label').hidden = true; }
   if (slideMode && kind === 'table') overlay.querySelector('.app-dialog-description').textContent = 'Choose the number of rows and columns.';
   form.addEventListener("submit", submit);
@@ -222,6 +289,7 @@ function openSnippetDialog(kind, selectionQuestion) {
   overlay.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
   if (kind === "question") {
     const type = form.elements.type;
+    if (questionType) type.value = questionType;
     const updateQuestionFields = () => {
       const isShort = type.value === "short";
       const isMultipleChoice = type.value === "mc";
@@ -248,7 +316,7 @@ function openSnippetDialog(kind, selectionQuestion) {
     type.addEventListener("change", updateQuestionFields);
     updateQuestionFields();
   }
-  (selectionQuestion ? form.elements.prompt : form.querySelector("input, select, textarea"))?.focus();
+  (selectionQuestion || questionType ? form.elements.prompt : form.querySelector("input, select, textarea"))?.focus();
 }
 
 function setupPanelControls() {
@@ -374,12 +442,14 @@ function escapeHtml(value) {
   return value.replace(/[&<>\"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
 }
 
-function inlineMarkdown(text) {
+function inlineMarkdown(text, escapes = false) {
   // strip HTML comments inside inline fragments
   text = text.replace(/<!--([\s\S]*?)-->/g, "");
   // preserve runs of multiple spaces by converting them to non-breaking spaces (U+00A0)
   text = text.replace(/ {2,}/g, m => '\u00A0'.repeat(m.length));
-  let safe = escapeHtml(text);
+  let safe = escapes
+    ? text.split(/\\([!-/:-@[-`{-~])/).map((part, index) => index % 2 ? `&#${part.charCodeAt(0)};` : escapeHtml(part)).join('')
+    : escapeHtml(text);
   const code = [];
   const strong = [];
   safe = safe.replace(/`([^`]+)`/g, (_, value) => `@@CODE${code.push(`<code>${value}</code>`) - 1}@@`);
@@ -435,14 +505,14 @@ function drawingSpaceMarkup(count, style = "blank") {
   return `<div class="drawing-space ${variant}" style="--space-lines:${total}" role="img" aria-label="${label}"></div>`;
 }
 
-function renderTextBlock(text) {
+function renderTextBlock(text, renderInline = inlineMarkdown) {
   const answerOnly = text.trim().match(/^\{\{lines:(\d+)(?::(inline|new))?\}\}$/);
   if (answerOnly) return answerMarkup(answerOnly[1], answerOnly[2]);
   const inlineAnswer = text.trim().match(/^([\s\S]*?)\s*\{\{lines:(\d+):inline\}\}$/);
-  if (inlineAnswer && inlineAnswer[1].trim()) return inlineAnswerGroup(inlineAnswer[1], inlineAnswer[2]);
+  if (inlineAnswer && inlineAnswer[1].trim()) return inlineAnswerGroup(inlineAnswer[1], inlineAnswer[2], renderInline);
   const spaceOnly = text.trim().match(/^\{\{space:(\d+)(?::(blank|box|dots))?\}\}$/);
   if (spaceOnly) return drawingSpaceMarkup(spaceOnly[1], spaceOnly[2]);
-  const html = inlineMarkdown(text)
+  const html = renderInline(text)
     .replace(/\{\{lines:(\d+)(?::(inline|new))?\}\}/g, (_, count, mode) => answerMarkup(count, mode))
     .replace(/\{\{space:(\d+)(?::(blank|box|dots))?\}\}/g, (_, count, style) => drawingSpaceMarkup(count, style))
     .replace(/\{\{total-points\}\}/g, String(totalPoints))
@@ -564,11 +634,11 @@ function parseBlocks(markdown, numbering = { questionNumber: 1 }, sourceOffset =
       const content = lines.slice(start, i).join("\n");
       const token = `@@BLOCK${placeholders.length}@@`;
       placeholders.push({ type: "question", contentOffset: sourceOffset + start, attrStr, content });
-      emit(token);
       if (i < lines.length) {
         i++;
         if (answerMarker !== -1 && i < lines.length && lines[i].trim() === ":::") i++;
       }
+      emit(token, i);
       continue;
     }
 
@@ -619,20 +689,7 @@ function parseBlocks(markdown, numbering = { questionNumber: 1 }, sourceOffset =
       while (j < lines.length && lines[j].trim() && lines[j].includes("|")) {
         bodyRows.push(lines[j++]);
       }
-      function splitRow(str) {
-        const parts = [];
-        let start = 0;
-        for (const match of str.matchAll(/(\\*)\|/g)) {
-          if (match[1].length % 2) continue;
-          const pipe = match.index + match[1].length;
-          parts.push(str.slice(start, pipe));
-          start = pipe + 1;
-        }
-        parts.push(str.slice(start));
-        if (parts.length && !parts[0].trim()) parts.shift();
-        if (parts.length && !parts.at(-1).trim()) parts.pop();
-        return parts.map(part => part.trim().replace(/\\\|/g, '|'));
-      }
+      const splitRow = row => window.HandoutClipboard.tableCells(row).map(({ start, end }) => row.slice(start, end));
       const headers = splitRow(headerLine);
       const aligns = splitRow(sepLine).map(s => {
         if (s.startsWith(":") && s.endsWith(":")) return "center";
@@ -644,14 +701,14 @@ function parseBlocks(markdown, numbering = { questionNumber: 1 }, sourceOffset =
       let tableHtml = `<table class="md-table"><thead><tr data-source-start="${sourceOffset + i}" data-source-end="${sourceOffset + i + 1}">`;
       headers.forEach((header, idx) => {
         const align = aligns[idx] || "";
-        tableHtml += `<th${align ? ` style="text-align:${align}"` : ""}>${inlineMarkdown(header)}</th>`;
+        tableHtml += `<th${align ? ` style="text-align:${align}"` : ""}>${inlineMarkdown(header, true)}</th>`;
       });
       tableHtml += '</tr></thead><tbody>';
       for (const [rowIndex, row] of body.entries()) {
         tableHtml += `<tr data-source-start="${sourceOffset + i + 2 + rowIndex}" data-source-end="${sourceOffset + i + 3 + rowIndex}">`;
         row.forEach((cell, idx) => {
           const align = aligns[idx] || "";
-          tableHtml += `<td${align ? ` style="text-align:${align}"` : ""}>${inlineMarkdown(cell)}</td>`;
+          tableHtml += `<td${align ? ` style="text-align:${align}"` : ""}>${inlineMarkdown(cell, true)}</td>`;
         });
         tableHtml += '</tr>';
       }
@@ -692,10 +749,13 @@ function parseBlocks(markdown, numbering = { questionNumber: 1 }, sourceOffset =
         const end = expandedMap[Math.max(token.map[0], token.map[1] - 1)];
         if (start && end) {
           if (token.type === 'html_block') {
-            token.content = token.content.replace(/<(div|section|table|tr|li|ul|ol|p|h[1-6]|blockquote|pre|img)(?=[\s>])([^>]*)>/gi, (tag, name, attributes, offset) => {
-              const line = token.map[0] + (token.content.slice(0, offset).match(/\n/g) || []).length;
+            token.content = token.content.replace(/<(div|section|table|tr|td|th|li|ul|ol|p|h[1-6]|blockquote|pre|img)(?=[\s>])([^>]*)>/gi, (tag, name, attributes, offset) => {
+              const before = token.content.slice(0, offset);
+              const line = token.map[0] + (before.match(/\n/g) || []).length;
               const location = expandedMap[line] || start;
-              return `<${name}${attributes} data-source-start="${location[0]}" data-source-end="${location[1]}">`;
+              const linePrefix = before.slice(before.lastIndexOf('\n') + 1);
+              const cell = /^t[dh]$/i.test(name) ? ` data-preview-html-cell="${(linePrefix.match(/<t[dh](?=[\s>])/gi) || []).length}"` : '';
+              return `<${name}${attributes} data-source-start="${location[0]}" data-source-end="${location[1]}" data-preview-html-column="${linePrefix.length}" data-preview-html-end="${end[1]}"${cell}>`;
             });
           }
           else if (token.nesting === 1 || token.type === 'fence' || token.type === 'code_block') {
@@ -808,7 +868,7 @@ function parseBlocks(markdown, numbering = { questionNumber: 1 }, sourceOffset =
       let qHtml = `<div class="question" data-qid="${escapeHtml(qid)}" data-qtype="${escapeHtml(qtype)}">`;
       if (prompt.trim()) {
         const number = numbering.questionNumber++;
-        const promptHtml = renderTextBlock(prompt);
+        const promptHtml = renderTextBlock(prompt, text => inlineMarkdown(text, true));
         qHtml += `<div class="question-prompt" data-source-start="${block.contentOffset}" data-source-end="${block.contentOffset + (choiceStart < 0 ? qLines.length : choiceStart)}"><span class="question-num">${number}.</span>${promptHtml}</div>`;
       }
 
@@ -994,11 +1054,17 @@ function render() {
   // An immediate render supersedes any pending input render. Avoid replacing
   // the preview again while the user is selecting or dragging an element.
   clearTimeout(renderTimer);
+  renderTimer = undefined;
+  if (previewEditing && !previewEditing.sync(source.value)) return;
   syncDocumentLayout();
   const mode = isSlideDocument() ? 'slides' : 'handout';
   handoutPresenter.sync(mode === 'handout');
   const modeKey = mode + ':' + (document.body.dataset.handoutTheme || 'default') + ':' + source.disabled + ':' + !!currentDocumentPath;
-  if (lastDocumentMode !== modeKey) { lastDocumentMode = modeKey; window.handoutDesktop?.setDocumentMode?.(mode, document.body.dataset.handoutTheme || 'default', { hasDocument: !source.disabled, saved: !!currentDocumentPath }).catch(() => {}); }
+  if (lastDocumentMode !== modeKey) {
+    lastDocumentMode = modeKey;
+    const context = insertContext(mode);
+    window.handoutDesktop?.setDocumentMode?.(mode, document.body.dataset.handoutTheme || 'default', { ...context, wrapLines: source.wrap === 'soft' }).catch(() => {});
+  }
   if (slideStudio.render(source.value, slideImageUrl)) { handoutInspector.hide(); statusText.textContent = 'Slide preview updated'; return; }
   window.HandoutVideo.stop(preview);
   document.querySelector('.media-resize-outline')?.remove();
@@ -1139,6 +1205,19 @@ window.addEventListener("resize", fitSheetPreviews);
 // pagination and print CSS above remain the handout rendering path.
 if (window.handoutDesktop) {
   const desktop = window.handoutDesktop;
+  const previewHeading = previewPanel.querySelector('.preview-heading');
+  insertWheel = window.HandoutInsertWheel.mount({ preview, prepare: previewInsertContext,
+    insert: (id, insertion) => insertContent(id, { insertion }) });
+  source.addEventListener('editor:content-loaded', () => insertWheel.close());
+  source.addEventListener('input', () => insertWheel.close());
+  previewEditing = window.HandoutPreviewEditing.mount({
+    source, preview, panel: previewPanel, edit: replaceEditorSelection, refresh: render, status: statusText,
+    insertLink: () => insertContent('link'), revealText: (start, end) => revealSourceSelection(start, end, { preservePreview: true }),
+    selectSlideElement: slideStudio.selectElement
+  });
+  new ResizeObserver(() => {
+    previewPanel.style.setProperty('--preview-heading-height', previewHeading.offsetHeight + 'px');
+  }).observe(previewHeading);
   const tree = document.querySelector("#file-tree");
   const folderName = document.querySelector("#folder-name");
   const editorPanel = document.querySelector(".editor-panel");
@@ -1182,7 +1261,7 @@ if (window.handoutDesktop) {
   let restoringEditorHistory = false;
   let editorHistory = [];
   let editorRedoHistory = [];
-  let wrapLines = false;
+  let wrapLines = true;
   let showWhitespace = false;
   let recoveryReady = false, recoveryWarning = '';
   let sessionReady = false, sessionWarning = '';
@@ -1598,7 +1677,8 @@ if (window.handoutDesktop) {
     wrapEditorSelection(...wrappers[key]);
   });
   previewPanel.addEventListener('keydown',event=>{
-    if(!isSlideDocument() || !(event.ctrlKey||event.metaKey) || event.altKey || !['z','y'].includes(event.key.toLowerCase()) || !event.target.closest('#preview,.slide-outline,.slide-navigation'))return;
+    if(!(event.ctrlKey||event.metaKey) || event.altKey || !['z','y'].includes(event.key.toLowerCase()))return;
+    if(event.target!==preview && !(isSlideDocument() && event.target.closest('#preview,.slide-outline,.slide-navigation')))return;
     event.preventDefault();event.stopPropagation();
     if(event.key.toLowerCase()==='y'||event.shiftKey)redoEditorChange();else undoEditorChange();
     preview.focus({preventScroll:true});
@@ -1606,23 +1686,29 @@ if (window.handoutDesktop) {
   resetEditorHistory();
 
   let previewNavigationId = 0;
-  function jumpToPreviewSource(target) {
-    const mapped = target.closest('[data-source-start][data-source-end]');
-    if (!mapped || !preview.contains(mapped)) {
-      statusText.textContent = 'This preview element has no source location.';
-      return;
+  function selectPreviewElement(target, event) {
+    const range = previewEditing.select(target, event);
+    if (range) revealSourceLines(range.first, range.endLine);
+  }
+  function previewInsertContext(target, after = false) {
+    if (source.disabled) return null;
+    if (previewEditing.active && !previewEditing.apply({ clickAway: true })) return null;
+    const context = insertContext();
+    let offset = context.mode === 'handout' ? source.value.length : undefined;
+    let endLine;
+    if (after) {
+      endLine = Number(target.dataset.slideInsertAfter);
+      if (context.mode !== 'slides' || !previewEditing.isRendered || !preview.contains(target) || !Number.isInteger(endLine)) return null;
     }
-    const lines = source.value.split('\n');
-    const first = Number(mapped.dataset.sourceStart);
-    const last = Math.min(lines.length, Number(mapped.dataset.sourceEnd));
-    if (!Number.isInteger(first) || first < 0 || first >= lines.length || last <= first) return;
-    let endLine = last;
-    if (mapped.tagName === 'LI') {
-      for (const nested of mapped.querySelectorAll('ul[data-source-start], ol[data-source-start]')) {
-        endLine = Math.min(endLine, Number(nested.dataset.sourceStart));
-      }
+    if (context.mode === 'handout' && previewEditing.isRendered) {
+      const page = target.closest('.page-content');
+      const block = target.closest('.page-content > .handout-block') || page?.lastElementChild;
+      const mapped = block?.querySelectorAll('[data-source-end]');
+      if (mapped?.length) endLine = Math.max(...[...mapped].map(node => Number(node.dataset.previewHtmlEnd || node.dataset.sourceEnd)));
     }
-    revealSourceLines(first,endLine,!isSlideDocument());
+    if (endLine) offset = Math.min(source.value.length, source.value.split('\n').slice(0, endLine).join('\n').length + 1);
+    return { ...context, offset, after, value: source.value, path: activePath,
+      slide: context.mode === 'slides' ? slideStudio.selected : undefined };
   }
   function revealSourceLines(first,endLine,focusEditor=false) {
     const lines=source.value.split('\n');
@@ -1631,13 +1717,17 @@ if (window.handoutDesktop) {
     while (endLine > first + 1 && !lines[endLine - 1].trim()) endLine--;
     const start = lines.slice(0, first).reduce((sum, line) => sum + line.length + 1, 0);
     const end = start + lines.slice(first, endLine).join('\n').length;
+    revealSourceSelection(start, end, { focusEditor });
+    statusText.textContent = first + 1 === endLine ? `Editing line ${first + 1}` : `Editing lines ${first + 1}–${endLine}`;
+  }
+  function revealSourceSelection(start, end, { focusEditor, preservePreview } = {}) {
     const navigationId = ++previewNavigationId;
     // Electron can restore an old caret when an unfocused textarea is selected.
     // Commit the range while focused, then return keyboard control to the slide.
-    source.focus({preventScroll:true});
+    if (!preservePreview) source.focus({preventScroll:true});
     source.setSelectionRange(start, end);
     syncNativeSelection();
-    if(!focusEditor)preview.focus({preventScroll:true});
+    if (!focusEditor && !preservePreview) preview.focus({preventScroll:true});
     // A mirror uses the textarea's actual width and font metrics, including wrapped
     // lines. Apply the measured scroll after focus/selection have settled.
     const reveal = () => {
@@ -1657,7 +1747,6 @@ if (window.handoutDesktop) {
       syncHighlight();
     };
     requestAnimationFrame(() => { reveal(); requestAnimationFrame(reveal); });
-    statusText.textContent = first + 1 === endLine ? `Editing line ${first + 1}` : `Editing lines ${first + 1}–${endLine}`;
   }
   source.addEventListener('editor:reveal-lines',event=>{const detail=event.detail||{};revealSourceLines(detail.startLine,detail.endLine,!!detail.focusEditor);});
   function selectResizableMedia(media) {
@@ -1730,23 +1819,32 @@ if (window.handoutDesktop) {
   previewPanel.addEventListener('scroll', () => document.querySelector('.media-resize-outline')?.remove());
   preview.addEventListener('mouseover', event => {
     const link = event.target.closest('a[href]');
-    if (link && /^https?:/i.test(link.href)) link.title = 'Ctrl-click (⌘-click on Mac) to open in your browser';
+    if (link && !link.classList.contains('video-watch-link') && /^https?:/i.test(link.href)) link.title = 'Shift-click (⌘-click on Mac) to open in your browser';
   });
   preview.addEventListener("click", event => {
     const link = event.target.closest('a[href]');
     if (link) {
       event.preventDefault();
-      if ((event.ctrlKey || event.metaKey) && /^https?:/i.test(link.href)) {
-        desktop.openWebLink(link.href).catch(error => { statusText.textContent = `Could not open link: ${error.message}`; });
+      if ((link.classList.contains('video-watch-link') || event.shiftKey || event.metaKey) && /^https?:/i.test(link.href)) {
+        desktop.openWebLink?.(link.href)?.catch(error => { statusText.textContent = `Could not open link: ${error.message}`; });
         return;
       }
     }
-    if (event.target.closest('.video-player')) { window.HandoutVideo.activate(event); event.stopPropagation(); return; }
+    if (event.target.closest('.video-player')) {
+      const video = event.target.closest('.video-block');
+      handoutInspector.show(video);
+      slideStudio.selectElement(video);
+      if (event.target.closest('button,video')) previewEditing.select(video, event);
+      else selectPreviewElement(video, event);
+      window.HandoutVideo.activate(event);
+      event.stopPropagation();
+      return;
+    }
     const media = event.target.closest('img[data-image-index], .qr-code[data-qr-index]');
     if (media) {
       event.stopPropagation();
-      jumpToPreviewSource(media);
       handoutInspector.show(media);
+      selectPreviewElement(media, event);
       if (!media.classList.contains('qr-code')) {
         const navigationId = previewNavigationId;
         // Let source reveal and preview scrolling settle before positioning the handle.
@@ -1757,8 +1855,8 @@ if (window.handoutDesktop) {
       return;
     }
     document.querySelector('.media-resize-outline')?.remove();
-    if (event.target.closest('[data-source-start][data-source-end]')) jumpToPreviewSource(event.target);
     handoutInspector.show(event.target);
+    selectPreviewElement(event.target, event);
   });
 
   function saveActiveState() {
@@ -2023,7 +2121,9 @@ if (window.handoutDesktop) {
     else selectionHighlight.replaceChildren();
     selectionHighlight.scrollTop=source.scrollTop;selectionHighlight.scrollLeft=source.scrollLeft;
   }
-  syncHighlight();
+  const wrapPreference = 'handout-editor-wrap-lines';
+  try { wrapLines = localStorage.getItem(wrapPreference) !== 'false'; } catch {}
+  setWrapLines(wrapLines);
   source.addEventListener("input", syncHighlight);
   source.addEventListener('input', syncNativeSelection);
   source.addEventListener("scroll", syncHighlight);
@@ -2729,40 +2829,62 @@ if (window.handoutDesktop) {
     const originalFile = selectedFile, originalContent = source.value;
     const imported = await desktop.importImage(originalFile.path, new Uint8Array(await file.arrayBuffer()));
     if (selectedFile !== originalFile || source.value !== originalContent) throw Error('The document changed. Insert the image from its images folder.');
-    return insertEditorImage(imported, file.name || 'image', selectionStart, selectionEnd, action, trailingText);
+    return insertEditorImage(imported, file.name || 'image', selectionStart, selectionEnd, { action, trailingText });
   }
-  function insertEditorImage(imported, name, selectionStart, selectionEnd, action = 'Inserted', trailingText = '') {
+  function insertEditorImage(imported, name, selectionStart, selectionEnd, { action = 'Inserted', trailingText = '', asBlock = false } = {}) {
     const documentState = documents.get(selectedFile.path);
     if (documentState) documentState.assets = [...(documentState.assets || []).filter(asset => asset.relative !== imported.relative), imported];
     assetMap.set(imported.relative, imported.url);
     assetMap.set(imported.relative.split('/').pop(), imported.url);
     addImageToFolderTree(imported);
-    source.setSelectionRange(selectionStart, selectionEnd);
-    replaceEditorSelection(`![${imageAltText(name)}](${encodedMarkdownPath(imported.relative)})${trailingText}`);
+    const markup = `![${imageAltText(name)}](${encodedMarkdownPath(imported.relative)})`;
+    if (asBlock) {
+      insertPreviewBlock(markup, selectionStart);
+    } else {
+      source.setSelectionRange(selectionStart, selectionEnd);
+      replaceEditorSelection(markup + trailingText);
+    }
     statusText.textContent = `${action} image as ${imported.relative}`;
     return imported;
   }
-  async function chooseImage() {
+  async function chooseImage(slideOffset) {
     const originalFile = selectedFile, originalContent = source.value, start = source.selectionStart, end = source.selectionEnd;
     const imported = await desktop.chooseImage(originalFile.path);
     if (!imported) return;
     if (selectedFile !== originalFile || source.value !== originalContent) throw Error('The document changed. Choose the image again.');
-    insertEditorImage(imported, imported.name || 'image', start, end);
+    if (slideOffset === undefined) insertEditorImage(imported, imported.name || 'image', start, end);
+    else insertEditorImage(imported, imported.name || 'image', slideOffset, slideOffset, { asBlock: true });
   }
-  async function insertContent(id) {
-    const item = window.HandoutInsert.find(id), mode = isSlideDocument() ? 'slides' : 'handout';
-    if (!window.HandoutInsert.applicable(item, { mode, hasDocument: !source.disabled, saved: !!selectedFile && !selectedFile.untitled })) return;
+  async function insertContent(id, { insertion } = {}) {
+    const item = window.HandoutInsert.find(id), context = insertContext();
+    if (!window.HandoutInsert.applicable(item, context)) return;
+    const { mode } = context;
     try {
-      if (id === 'image') return await chooseImage();
-      if (id === 'drawing') return await desktop.editInVectorLab(null, selectedFile.path);
-      if (id === 'link') return internalLinks.openWeb();
-      if (id === 'internal-link') return internalLinks.open();
-      if (item.slideSnippet) return slideStudio.insertSnippet(item.slideSnippet);
-      if (item.dialog) {
-        if (mode === 'slides') slideStudio.prepareInsertion();
-        return openSnippetDialog(item.dialog);
+      if (insertion && (insertion.value !== source.value || insertion.path !== activePath)) return;
+      if (mode === 'slides' && renderTimer) render();
+      if (insertion && mode === 'slides' && insertion.slide !== slideStudio.selected) return;
+      const offset = insertion ? insertion.offset ?? slideStudio.insertionOffset() : undefined;
+      if (id === 'link' || id === 'internal-link') {
+        const selection = insertion?.after ? null : previewEditing.prepareLink();
+        if (selection === false) return;
+        const target = selection || (insertion ? { start: offset, end: offset, block: true } : null);
+        return id === 'link' ? internalLinks.openWeb(target) : internalLinks.open(target);
       }
-      if (item.snippet) return mode === 'slides' ? slideStudio.insertContent(snippets[item.snippet]) : insertSnippet(snippets[item.snippet]);
+      if (id === 'image') return await chooseImage(offset);
+      if (id === 'drawing') {
+        if (offset !== undefined) source.setSelectionRange(offset, offset);
+        return await desktop.editInVectorLab(null, selectedFile.path);
+      }
+      if (item.slideSnippet) return slideStudio.insertSnippet(item.slideSnippet, insertion?.after ? offset : undefined);
+      if (item.dialog) {
+        if (mode === 'slides') slideStudio.prepareInsertion(offset);
+        return openSnippetDialog(item.dialog, undefined, item.questionType,
+          offset ?? (id === 'youtube' ? (mode === 'slides' ? slideStudio.insertionOffset() : source.selectionEnd) : undefined));
+      }
+      if (item.snippet) {
+        if (insertion) return insertPreviewBlock(snippets[item.snippet], offset);
+        return mode === 'slides' ? slideStudio.insertContent(snippets[item.snippet]) : insertSnippet(snippets[item.snippet]);
+      }
     } catch (error) { statusText.textContent = `Could not insert: ${error.message}`; }
   }
   let pasteAsPlainText = false;
@@ -3062,7 +3184,10 @@ if (window.handoutDesktop) {
     if (command === 'open-folder') return chooseFolder();
     if (command === 'open-recent') return openRecentPath(payload);
     if (command === 'open-recent-folder') return chooseFolder(payload);
-    if (command === 'save') return saveCurrent();
+    if (command === 'save') {
+      if (previewEditing.active && !previewEditing.apply()) return;
+      return saveCurrent();
+    }
     if (command === 'document-settings') return documentSettings.open();
     if (command === 'print') return printHandout();
     if (command === 'export-pdf') return exportHandout();
@@ -3078,7 +3203,11 @@ if (window.handoutDesktop) {
     if (command.startsWith('google-')) return googleCommand(command);
     if (command === 'toggle-answers' && !isSlideDocument()) return toggleAnswers();
     if (command === 'toggle-panel') return document.querySelector(`.panel-toggle[data-panel="${payload}"]`)?.click();
-    if (command === 'wrap-lines') return setWrapLines(payload);
+    if (command === 'wrap-lines') {
+      setWrapLines(payload);
+      try { localStorage.setItem(wrapPreference, String(wrapLines)); } catch {}
+      return;
+    }
     if (command === 'show-whitespace') return setShowWhitespace(payload);
     if (command === 'set-layout' && !isSlideDocument() && layouts[payload]) {
       try { return documentSettings.setLayout(payload); }
@@ -3102,13 +3231,13 @@ if (window.handoutDesktop) {
   });
 if (desktop?.editInVectorLab) {
   document.addEventListener('contextmenu', event => {
-    if (!event.target.closest('#preview, .slide-presentation, .handout-presentation')) return;
+    if (!event.target.closest('.slide-presentation, .handout-presentation')) return;
     const image = event.target.closest('img');
-    if (!image || !/^file:.*\.(png|svg|jpe?g)(?:[?#]|$)/i.test(image.src)) return;
+    const action = image && vectorImageAction(image.src);
+    if (!action) return;
     event.preventDefault();
     event.stopPropagation();
-    const url = new URL(image.src); url.search = ''; url.hash = '';
-    showBrowserMenu([['Edit in Vector Lab', () => desktop.editInVectorLab(url.href).catch(error => { statusText.textContent=error.message; })]], event);
+    showBrowserMenu([['Edit in Vector Lab', action]], event);
   }, true);
   window.handoutDesktop.onVectorLabSaved(async (update) => {
     try {
