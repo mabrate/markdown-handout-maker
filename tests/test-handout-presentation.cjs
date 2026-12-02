@@ -136,7 +136,7 @@ const { pathToFileURL } = require('url');
     await presentation.getByRole('button', { name: 'Exit presentation', exact: false }).click();
     await presentation.waitFor({ state: 'detached' });
     await page.locator('#source').fill('---\ntype: slides\n---\n# A slide');
-    await page.locator('.slide-tools').waitFor();
+    await page.locator('.slide-navigation').waitFor();
     assert.equal(await page.locator('#present-handout').isVisible(), false);
     assert.deepEqual(errors, []);
     console.log('Native handout fullscreen, zoom, media, reading position, workspace restoration, OS exit, and imposed sheets passed');

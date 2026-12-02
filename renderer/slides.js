@@ -50,6 +50,8 @@
   const plain = runs => runs.map(run => run.text).join('');
   const anchors = { center: [ .5, .5 ], left: [0, .5], right: [1, .5], top: [.5, 0], bottom: [.5, 1], 'top-left': [0, 0], 'top-right': [1, 0], 'bottom-left': [0, 1], 'bottom-right': [1, 1] };
   const colors = { white: 'FFFFFF', black: '000000', red: 'FF0000', green: '008000', blue: '0000FF', yellow: 'FFFF00', orange: 'FFA500', gray: '808080', grey: '808080', navy: '000080', teal: '008080', purple: '800080', pink: 'FFC0CB', brown: 'A52A2A', cyan: '00FFFF', magenta: 'FF00FF' };
+  const textOptions = ['x', 'y', 'width', 'size', 'color', 'align', 'font', 'letter-spacing'];
+  const letterSpacingLimit = 20;
   function listOptions(raw, warnings) {
     const values = {};
     for (const part of (raw || '').split(/\s+/).filter(Boolean)) {
@@ -89,7 +91,7 @@
     return { columnCount: columns, widths, customWidths, align, numberColor, numberSize, gap: ['small', 'medium', 'large'].includes(values.gap) ? values.gap : 'medium' };
   }
   function blockOptions(type, raw, warnings) {
-    const allowed = type === 'background' ? ['position', 'overlay', 'opacity'] : ['x', 'y', 'width', 'size', 'color', 'align', 'font'];
+    const allowed = type === 'background' ? ['position', 'overlay', 'opacity'] : textOptions;
     const values = {};
     for (const part of (raw || '').trim().split(/\s+/).filter(Boolean)) {
       const match = part.match(/^([\w-]+)=(\S+)$/);
@@ -98,7 +100,7 @@
     }
     const number = (key, fallback, min, max, percent = false) => {
       if (values[key] === undefined) return fallback;
-      const pattern = percent ? /^(?:\d+(?:\.\d*)?|\.\d+)%$/ : /^(?:\d+(?:\.\d*)?|\.\d+)$/;
+      const pattern = percent ? /^(?:\d+(?:\.\d*)?|\.\d+)%$/ : min < 0 ? /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/ : /^(?:\d+(?:\.\d*)?|\.\d+)$/;
       const value = Number.parseFloat(values[key]);
       if (!pattern.test(values[key]) || value < min || value > max) { warnings.push(`Invalid ${type} ${key}; use ${min}–${max}${percent ? '%' : ''}.`); return fallback; }
       return value;
@@ -116,7 +118,8 @@
     if (values.align && !['left', 'center', 'right'].includes(values.align)) warnings.push('Invalid text alignment; using left.');
     const fonts = { Arial: 'Arial', TrebuchetMS: 'Trebuchet MS', Calibri: 'Calibri', Georgia: 'Georgia', Verdana: 'Verdana', CourierNew: 'Courier New' };
     if (values.font && !Object.hasOwn(fonts, values.font)) warnings.push('Unknown text font; using Arial.');
-    return { x: number('x', 10, 0, 100, true), y: number('y', 65, 0, 100, true), width: number('width', 80, 1, 100, true), size: number('size', 54, 8, 144), color: color || 'FFFFFF', align: ['left', 'center', 'right'].includes(values.align) ? values.align : 'left', font: Object.hasOwn(fonts, values.font) ? fonts[values.font] : values.font ? 'Arial' : null };
+    return { x: number('x', 10, 0, 100, true), y: number('y', 65, 0, 100, true), width: number('width', 80, 1, 100, true), size: number('size', 54, 8, 144), color: color || 'FFFFFF', align: ['left', 'center', 'right'].includes(values.align) ? values.align : 'left', font: Object.hasOwn(fonts, values.font) ? fonts[values.font] : values.font ? 'Arial' : null,
+      letterSpacing: number('letter-spacing', 0, -letterSpacingLimit, letterSpacingLimit) };
   }
   function footerOptions(raw, warnings) {
     const values = {};
@@ -411,10 +414,11 @@
     }
     return { enabled: true, settings: { theme, aspect }, slides, warnings };
   }
-  function lineCount(text, width, fontSize) {
+  function lineCount(text, width, fontSize, letterSpacing) {
     // Fallback for Node-only PowerPoint export. Native PowerPoint list
     // paragraphs wrap themselves; browser scenes use rendered text below.
-    const capacity = Math.max(5, width * 72 / (fontSize * 0.53));
+    const characterWidth = Math.max(fontSize * .1, fontSize * .53 + letterSpacing);
+    const capacity = Math.max(5, width * 72 / characterWidth);
     return String(text).split('\n').reduce((total, line) => {
       let length = 0, count = 1;
       for (const word of line.split(/\s+/)) { if (length && length + word.length + 1 > capacity) { count++; length = 0; } const needed = Math.max(1, Math.ceil(word.length / capacity)); count += needed - 1; length += word.length % capacity + 1; }
@@ -431,11 +435,12 @@
     // text that actually fits, pushing every subsequent bullet down.
     const heightCache = new Map();
     const textHeight = (runs, w, size, lineHeight = 1.2, props = {}) => {
+      const letterSpacing = props.letterSpacing || 0;
       if (!runs.length || typeof document === 'undefined' || !document.body || props.paragraphs?.some(paragraph => paragraph.bullet)) {
-        return Math.max(.25, lineCount(plain(runs), w, size) * size / 72 * lineHeight + .035);
+        return Math.max(.25, lineCount(plain(runs), w, size, letterSpacing) * size / 72 * lineHeight + .035);
       }
       const font = props.code ? 'Courier New' : props.font || theme.font;
-      const key = JSON.stringify([runs.map(run => [run.text, !!run.bold, !!run.italic, !!run.code]), w, size, lineHeight, !!props.bold, font]);
+      const key = JSON.stringify([runs.map(run => [run.text, !!run.bold, !!run.italic, !!run.code]), w, size, lineHeight, !!props.bold, font, letterSpacing]);
       if (heightCache.has(key)) return heightCache.get(key);
       const node = document.createElement('div');
       node.style.cssText = 'all:initial;position:fixed;left:-100000px;top:0;visibility:hidden;pointer-events:none;display:block;box-sizing:content-box;padding:0;border:0;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;';
@@ -444,6 +449,10 @@
       node.style.fontSize = `${size * 96 / 72}px`;
       node.style.fontWeight = props.bold ? 'bold' : 'normal';
       node.style.lineHeight = String(lineHeight);
+      if (letterSpacing) {
+        node.style.letterSpacing = `${letterSpacing}pt`;
+        node.style.fontKerning = 'none';
+      }
       for (const run of runs) {
         const span = document.createElement('span'); span.textContent = run.text;
         if (run.bold) span.style.fontWeight = 'bold';
@@ -607,7 +616,7 @@
     stack(slide.blocks, margin, top, width - margin * 2);
     for (const block of specialBlocks.filter(block => block.type === 'positioned-text')) {
       const x = block.x / 100 * width, y = block.y / 100 * height, w = block.width / 100 * width;
-      const h = addText(block.runs, x, y, w, block.size * scale, { ...block, type: 'text', x, y, w, positioned: true, color: block.color, fontSize: block.size * scale });
+      const h = addText(block.runs, x, y, w, block.size * scale, { ...block, type: 'text', x, y, w, positioned: true, color: block.color, fontSize: block.size * scale, letterSpacing: block.letterSpacing * scale });
       if (x + w > width + .01 || y + h > height + .01) warnings.push('Content extends beyond the slide. Move or resize the positioned text, reduce its size, or use :::fit.');
     }
     if (!background && !slide.footer) elements.push({ type: 'text', runs: [{ text: String(index + 1) }], x: width - 1, y: 7.12, w: .4, h: .2, fontSize: 11, color: theme.muted, footer: true });
@@ -780,9 +789,9 @@
   function positionEdit(text, sourceLine, values) {
     const lines = text.split('\n'), line = lines[sourceLine];
     if (!line || !/^:::text(?:\s|$)/.test(line)) return null;
-    let replacement = line;
+    let replacement = line.replace(/\r$/, '');
     for (const [key, value] of Object.entries(values)) {
-      if (!['x', 'y', 'width', 'size', 'color', 'align', 'font'].includes(key)) return null;
+      if (!textOptions.includes(key) || /\s/.test(String(value))) return null;
       const percent = ['x', 'y', 'width'].includes(key);
       if (percent && (!Number.isFinite(value) || value < (key === 'width' ? 1 : 0) || value > 100)) return null;
       if (key === 'size' && (!Number.isFinite(value) || value < 8 || value > 144)) return null;
@@ -791,7 +800,7 @@
       replacement = pattern.test(replacement) ? replacement.replace(pattern, (_, space) => space + attribute) : replacement.trimEnd() + ' ' + attribute;
     }
     const start = lines.slice(0, sourceLine).reduce((sum, line) => sum + line.length + 1, 0);
-    return { start, end: start + line.length, text: replacement };
+    return { start, end: start + line.length, text: replacement + (line.endsWith('\r') ? '\r' : '') };
   }
   function mediaSource(text, element) {
     const lines = text.split('\n'), start = lines.slice(0, element.sourceStart).reduce((sum, line) => sum + line.length + 1, 0);
@@ -944,5 +953,5 @@
     return lines.join('\n') + text.slice(meta.prefix.length);
   }
   const starter = '---\ntype: slides\ntheme: classroom\naspect: 16:9\n---\n\n# New lesson\n\nA short introduction to today’s learning.\n\n---\n\n# Investigate\n\n- Observe the example.\n- Test one idea.\n- Record your evidence.\n\n:::notes\nMaterials and teacher reminders go here.\n:::\n\n---\n\n# Reflect\n\nWhat changed your thinking today?\n';
-  return { metadata, parse, scene, reorderEdit, duplicateEdit, deleteEdit, imageTextEdit, overflowEdit, positionEdit, mediaEdit, qrUrlEdit, movableTextEdit, backgroundEdit, footerInsertionEdit, footerEdit, listLayoutEdit, listTypeEdit, headingAlignmentEdit, setting, themes, starter, plain, blocksFromMarkdown };
+  return { metadata, parse, scene, reorderEdit, duplicateEdit, deleteEdit, imageTextEdit, overflowEdit, positionEdit, mediaEdit, qrUrlEdit, movableTextEdit, backgroundEdit, footerInsertionEdit, footerEdit, listLayoutEdit, listTypeEdit, headingAlignmentEdit, setting, themes, starter, plain, blocksFromMarkdown, letterSpacingLimit };
 });

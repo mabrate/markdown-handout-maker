@@ -42,9 +42,10 @@
     ] },
     { label: 'Advanced', items: [{ id: 'style', label: 'Style Block', snippet: 'style', format: 'handout' }] }
   ];
-  const find = id => groups.flatMap(group => group.items).find(item => item.id === id);
-  const applicable = (item, { mode, hasDocument = true, saved = false }) => !!item && hasDocument &&
-    (!item.format || item.format === mode) && (!item.saved || saved);
+  const radialFit = { id: 'fit', label: 'Fit content', slideSnippet: 'fit', format: 'slides' };
+  const find = id => id === radialFit.id ? radialFit : groups.flatMap(group => group.items).find(item => item.id === id);
+  const applicable = (item, { mode, hasDocument = true, saved = false, canFit = true }) => !!item && hasDocument &&
+    (!item.format || item.format === mode) && (!item.saved || saved) && (item !== radialFit || canFit);
   const label = (item, mode) => (mode === 'slides' && item.slideLabel) || item.label;
   function build(context, send) {
     const itemTemplate = item => ({ id: 'insert-' + item.id, label: label(item, context.mode),

@@ -7,7 +7,7 @@
     ['Layout', ['table', 'rubric', 'columns', 'cards', 'wrap', 'pagebreak', 'style']],
     ['Questions', ['question', 'multiple-choice', 'lines', 'inline-lines', 'space', 'box', 'dots', 'total-points', 'grade-box']]
   ];
-  const slideCategory = ['Slide', ['background', 'text', 'notes', 'center', 'list', 'footer']];
+  const slideCategory = ['Slide', ['background', 'text', 'notes', 'center', 'list', 'footer', 'fit']];
   const center = 218;
 
   function sector(button, angle, spread, inner, outer) {

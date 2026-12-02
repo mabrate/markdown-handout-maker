@@ -23,7 +23,7 @@ let currentDocumentPath = null;
 let lastDocumentMode;
 let insertWheel;
 let previewEditing;
-const slideStudio = window.SlideStudio.mount({ source, preview, previewPanel, pageCount,
+const slideStudio = window.SlideStudio.mount({ source, preview, previewPanel,
   edit: replaceEditorSelection, pptx: exportSlidesPowerPoint, pdf: exportHandout, video: videoAssetUrl, refresh: render,
   beginPresentation() { insertWheel?.close(); previewEditing?.clear(); },
   openInsertAfter: (event, element) => insertWheel?.openAfter(event, element),
@@ -1707,8 +1707,9 @@ if (window.handoutDesktop) {
       if (mapped?.length) endLine = Math.max(...[...mapped].map(node => Number(node.dataset.previewHtmlEnd || node.dataset.sourceEnd)));
     }
     if (endLine) offset = Math.min(source.value.length, source.value.split('\n').slice(0, endLine).join('\n').length + 1);
-    return { ...context, offset, after, value: source.value, path: activePath,
-      slide: context.mode === 'slides' ? slideStudio.selected : undefined };
+    const slide = context.mode === 'slides' ? slideStudio.selected : undefined;
+    const canFit = slide !== undefined && !!window.HandoutSlides.overflowEdit(source.value, slide, 'fit');
+    return { ...context, offset, after, value: source.value, path: activePath, slide, canFit };
   }
   function revealSourceLines(first,endLine,focusEditor=false) {
     const lines=source.value.split('\n');
@@ -3147,7 +3148,8 @@ if (window.handoutDesktop) {
         const name = guideName.split(/[\\/]/).pop();
         const text = await desktop.readGuide(name);
         document.querySelector('.supporting-preview')?.remove();
-        const panel = document.createElement('aside'); panel.className = 'supporting-preview'; panel.setAttribute('aria-label', 'Syntax guide');
+        const panel = document.createElement('aside'); panel.className = 'supporting-preview syntax-guide'; panel.setAttribute('aria-label', 'Syntax guide');
+        const header = document.createElement('header');
         const title = document.createElement('strong'); title.textContent = name === 'SLIDES_GUIDE.md' ? 'Slide Syntax Guide' : name === 'AI_HANDOUT_GUIDE.md' ? 'AI Handout Syntax Guide' : 'Handout Markdown Guide';
         const copy = document.createElement('button'); copy.textContent = 'Copy entire guide';
         const save = document.createElement('button'); save.textContent = 'Save as…';
@@ -3158,9 +3160,29 @@ if (window.handoutDesktop) {
           finally { save.disabled = false; }
         };
         const close = document.createElement('button'); close.textContent = 'Close guide'; close.onclick = () => panel.remove();
+        header.append(title, copy, save, close);
+
+        const url = `https://github.com/mabrate/markdown-handout-maker/blob/main/demo/${name}`;
+        const sharing = document.createElement('div'); sharing.className = 'syntax-guide-sharing';
+        const links = document.createElement('div');
+        const link = document.createElement('a'); link.href = url; link.textContent = url;
+        link.onclick = async event => {
+          event.preventDefault();
+          try { await desktop.openWebLink(url); }
+          catch (error) { statusText.textContent = `Could not open GitHub: ${error.message}`; }
+        };
+        const copyLink = document.createElement('button'); copyLink.textContent = 'Copy GitHub link';
+        copyLink.onclick = async () => {
+          try { await navigator.clipboard.writeText(url); copyLink.textContent = 'GitHub link copied'; }
+          catch { link.focus(); window.getSelection().selectAllChildren(link); statusText.textContent = 'Press Ctrl/Cmd+C to copy the GitHub link.'; }
+        };
+        links.append(link, copyLink);
+        sharing.append(links);
+        sharing.insertAdjacentHTML('beforeend', window.HandoutQr.renderQrBlock(url));
+
         const area = document.createElement('textarea'); area.className = 'supporting-preview-body'; area.readOnly = true; area.value = text; area.setAttribute('aria-label', 'Guide text');
         copy.onclick = async () => { try { await navigator.clipboard.writeText(text); copy.textContent = 'Copied'; } catch { area.focus(); area.select(); statusText.textContent = 'Press Ctrl/Cmd+C to copy the guide.'; } };
-        panel.append(title, copy, save, close, area); document.body.append(panel); close.focus();
+        panel.append(header, sharing, area); document.body.append(panel); close.focus();
         panel.addEventListener('keydown', event => { if (event.key === 'Escape') panel.remove(); });
       } catch (error) { statusText.textContent = `Could not open guide: ${error.message}`; }
 

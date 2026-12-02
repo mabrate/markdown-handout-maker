@@ -329,8 +329,9 @@ described above to check automatic refresh and expansion persistence.
 
 - **Help → AI Handout Syntax Guide** opens the bundled AI authoring guide in a
   read-only pane. **Copy entire guide** copies it for use in another application.
+  **Copy GitHub link** copies the web address, and the QR code opens it on a phone.
   **Save as…** saves a Markdown copy wherever you choose for your AI agent.
-  Both Help guides work offline and leave your current handout and folder open.
+  The bundled guides work offline and leave your current handout and folder open.
 - Drag images and supporting files from the file browser into another app's file
   drop area. All files, including Markdown, drag directly from their filenames.
   Drop onto a folder in the app to move it. Dragging out sends the saved file;
@@ -379,7 +380,8 @@ In handouts, new blocks go after the preview block you clicked. In a deck,
 right-click and Ctrl-click insert new blocks at the bottom of the current slide.
 Hover over a slide element and click its **+** to open the same menu and insert
 after that element. You can also select the element and press **Insert**.
-In Slides mode, **Fit content**, **Footer**, and **Present** are above the thumbnails.
+In Slides mode, **Fit content** and **Footer** are in the radial menu’s **Slide** category.
+The **Present** button sits beside **Next slide**.
 
 Long lines soft-wrap in the Markdown editor by default. Change **View → Wrap
 Lines** to control wrapping. The app remembers the choice across launches.
@@ -473,8 +475,8 @@ content. Optional `widths=1/3,2/3` sets column proportions. `:::center` centers 
 content block. There is no slide layout selector.
 
 Use `:::background` around one Markdown image for a full-slide, cropped background.
-Use `:::text x=10% y=65% width=80% size=54 color=white` around text to position it
-over the image. Optional background overlays improve contrast. Click slide text
+Use `:::text x=10% y=65% width=80% size=54 color=white letter-spacing=1.5` around text to position it
+over the image. Letter spacing is optional and uses points. Optional background overlays improve contrast. Click slide text
 to reveal its move handle, then drag to position it freely. Positioned text
 also has a width handle. Dragging updates the Markdown. Both blocks
 work in presenting, PDF, and editable PowerPoint export. Click a background or text

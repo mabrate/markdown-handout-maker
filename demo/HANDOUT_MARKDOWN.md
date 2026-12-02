@@ -1,5 +1,7 @@
 Create or revise a printable classroom handout in Markdown for this workspace's Markdown Handout Maker app.
 
+Share this GitHub link in an AI conversation. <https://github.com/mabrate/markdown-handout-maker/blob/main/demo/HANDOUT_MARKDOWN.md>
+
 File and output conventions:
 - Editable handouts and their nearby images belong in content/handouts/.
 - Generated HTML and PDF files belong in exports/handouts/.

@@ -1,5 +1,7 @@
 # AI Guide for The Markdown Handout Maker
 
+Share this GitHub link in an AI conversation. <https://github.com/mabrate/markdown-handout-maker/blob/main/demo/AI_HANDOUT_GUIDE.md>
+
 Use this guide when creating or revising a printable classroom handout for The Markdown Handout Maker. Treat the rules below as output requirements, not optional suggestions.
 
 ## Output and file conventions

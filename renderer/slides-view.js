@@ -3,14 +3,7 @@
   'use strict';
   const model = window.HandoutSlides;
   function mount(options) {
-    const { source, preview, previewPanel, pageCount } = options;
-    const heading = document.querySelector('.preview-heading > span');
-    const slideTools = previewPanel.querySelector('.slide-tools');
-    const fitContentButton = slideTools.querySelector('#fit-slide-content');
-    const footerButton = slideTools.querySelector('#slide-footer');
-    fitContentButton.addEventListener('click', fitContent);
-    footerButton.addEventListener('click', () => openFooter());
-    slideTools.querySelector('.slide-present').addEventListener('click', present);
+    const { source, preview, previewPanel } = options;
     const templates = {
       'image-columns': '# Slide topic\n\n:::columns widths=3/5,2/5\n:::column\n## Key idea\n\n- Make one clear point.\n- Add a short supporting detail.\n- Ask students what they notice.\n\n:::column\n![Describe the image](image.jpg)\n:::',
       content: '# New slide\n\nAdd your content here.',
@@ -44,7 +37,7 @@
       if (!mode) return;
       if(kind==='table'){const offset=lineOffset(deck.slides[selected].endLine);source.setSelectionRange(offset,offset);return;}
       if(kind==='fit'){fitContent();return;}
-      if(kind==='footer'){openFooter(true);return;}
+      if(kind==='footer'){openFooter();return;}
       if (kind === 'notes' && deck.slides[selected].notes) {
         const note = deck.slides[selected].noteSource; source.focus(); source.setSelectionRange(lineOffset(note.sourceStart), lineOffset(note.sourceEnd)); return;
       }
@@ -69,10 +62,13 @@
       const offset = lineOffset(kind === 'background' ? deck.slides[selected].startLine : deck.slides[selected].endLine);
       source.setSelectionRange(offset, offset); options.edit(snippets[kind], 1);
     }
-    const navigation = document.createElement('div'); navigation.className = 'slide-navigation'; navigation.hidden = true;
-    const previous = document.createElement('button'), next = document.createElement('button'), counter = document.createElement('span');
-    previous.textContent = 'Previous slide'; next.textContent = 'Next slide'; counter.setAttribute('aria-live', 'polite');
-    previous.onclick = () => jump(selected - 1, false); next.onclick = () => jump(selected + 1, false); navigation.append(previous, counter, next);
+    const navigation = previewPanel.querySelector('.slide-navigation');
+    const previous = navigation.querySelector('.slide-previous');
+    const next = navigation.querySelector('.slide-next');
+    const counter = navigation.querySelector('.slide-counter');
+    previous.onclick = () => jump(selected - 1, false);
+    next.onclick = () => jump(selected + 1, false);
+    navigation.querySelector('.slide-present').addEventListener('click', present);
     const outline = document.createElement('nav'); outline.className = 'slide-outline'; outline.hidden = true; outline.setAttribute('aria-label', 'Slide outline');
     const templateMenu = document.createElement('div');
     templateMenu.id = 'slide-template-menu';
@@ -170,7 +166,7 @@
     const reorderStatus=document.createElement('span');reorderStatus.className='slide-reorder-status';reorderStatus.setAttribute('role','status');navigation.append(reorderStatus);
     let draggedSlide=null,dropBoundary=null,dragScrollFrame=null;
     const summary = document.createElement('p'); summary.className = 'slide-warning-summary'; summary.hidden = true; summary.setAttribute('role', 'status');
-    preview.before(navigation, outline, templateMenu, summary);
+    preview.before(outline, templateMenu, summary);
     const inspector = document.createElement('div'); inspector.className = 'slide-inspector'; inspector.hidden = true; inspector.setAttribute('aria-label', 'Selected slide element'); summary.after(inspector);
     let selectedElement = null, imageDimensions = new Map(), imageReady = Promise.resolve(); const dimensionCache = new Map();
     let deck, scenes = [], linkTargets = [], selected = 0, presentation, stage, presentationIndex = 0, mode = false, imageResolver, lastText, suppressPresentationJump = false;
@@ -240,12 +236,11 @@
       const edit=model.overflowEdit(source.value,selected,'fit');
       if(edit){applyEdit(edit);options.refresh();}
     }
-    function openFooter(create = false) {
+    function openFooter() {
       if(source.value!==lastText)options.refresh();
       if (!mode) return;
       let created=false;
       if(!deck.slides[selected].footer){
-        if (!create) return;
         const edit=model.footerInsertionEdit(source.value,selected);
         if(!edit)return;
         applyEdit(edit);options.refresh();created=true;
@@ -339,6 +334,7 @@
       } else if (element.positioned) {
         const update = (key, value) => applyEdit(model.positionEdit(source.value, element.sourceStart, { [key]:value }));
         field('Font size (pt)', Math.round(element.fontSize / scene.textScale), value => update('size',value), {min:8,max:144});
+        field('Letter spacing (pt)', Number((element.letterSpacing / scene.textScale).toPrecision(12)), value => update('letter-spacing', value), { min: -model.letterSpacingLimit, max: model.letterSpacingLimit, step: 'any' });
         field('Text color', '#' + element.color, value => update('color',value), {type:'color'});
         const font = element.font || scene.theme.font;
         field('Font', font === 'Courier New' ? 'CourierNew' : font === 'Trebuchet MS' ? 'TrebuchetMS' : font, value => update('font',value), {values:[['Arial','Arial'],['TrebuchetMS','Trebuchet MS'],['Calibri','Calibri'],['Georgia','Georgia'],['Verdana','Verdana'],['CourierNew','Courier New']]});
@@ -507,6 +503,10 @@
           }else appendRuns(item,element.runs,element);
           item.style.textAlign = element.align || 'left'; item.style.color = '#' + element.color; if (element.bold) item.style.fontWeight = 'bold';
           if (element.lineHeight) item.style.lineHeight = String(element.lineHeight);
+          if (element.letterSpacing) {
+            item.style.letterSpacing = `${element.letterSpacing}pt`;
+            item.style.fontKerning = 'none';
+          }
           if (element.font) item.style.fontFamily=element.font === 'Trebuchet MS' ? '"Trebuchet MS", Arial, sans-serif' : element.font;
           if (element.code) item.style.fontFamily = 'Courier New';
         }
@@ -739,15 +739,11 @@
     function showCurrent(index) {
       selected = index; window.HandoutVideo.stop(preview); preview.replaceChildren(card(index));
       counter.textContent = `${index + 1} / ${scenes.length}`; previous.disabled = index === 0; next.disabled = index === scenes.length - 1;
-      pageCount.textContent = `Slide ${index + 1} of ${scenes.length} · ${deck.settings.aspect}`;
       const thumbnails = outline.querySelectorAll('button[data-slide-index]');
       thumbnails.forEach((button, n) => button.setAttribute('aria-current', n === index ? 'true' : 'false'));
       const current = thumbnails[index];
       current.scrollIntoView({block:'nearest',inline:'nearest'});
       current.nextElementSibling.scrollIntoView({block:'nearest',inline:'nearest'});
-      fitContentButton.disabled=!model.overflowEdit(source.value,selected,'fit');
-      footerButton.disabled = !deck.slides[selected].footer;
-      footerButton.title = footerButton.disabled ? 'Add a footer from the Slide category of the radial insert menu.' : 'Edit the current footer settings';
       refreshInspector();
       previewPanel.scrollTop = 0;
       requestAnimationFrame(() => { fit(); checkOverflow(preview); });
@@ -757,17 +753,19 @@
       const frame = preview.querySelector('.slide-frame');
       if (frame) {
         const node = frame.firstElementChild, width = parseFloat(node.style.width), height = parseFloat(node.style.height);
-        const headingHeight = [...previewPanel.children].filter(node => node !== preview && node !== templateMenu && !node.hidden).reduce((sum, node) => sum + node.getBoundingClientRect().height, 0);
-        const scale = Math.min(1, Math.max(150, preview.clientWidth - 48) / width, Math.max(160, previewPanel.clientHeight - headingHeight - 110) / height);
+        const controlsHeight = [...previewPanel.children].filter(node => node !== preview && node !== templateMenu && !node.hidden).reduce((sum, node) => sum + node.getBoundingClientRect().height, 0);
+        const scale = Math.min(1, Math.max(150, preview.clientWidth - 48) / width, Math.max(160, previewPanel.clientHeight - controlsHeight - 110) / height);
         frame.style.width = `${width * scale}px`; frame.style.height = `${height * scale}px`; node.style.transform = `scale(${scale})`; node.style.setProperty('--slide-control-scale', 1 / scale);
         node.querySelectorAll('.slide-positioned-host').forEach(host=>host.querySelector('.slide-text-tools')?.classList.toggle('inside',host.getBoundingClientRect().top-node.getBoundingClientRect().top<32));
       }
-      fitStage();
     }
     function fitStage() {
       if (!stage || !presentation) return;
-      const node = stage.firstElementChild; if (!node) return;
-      node.style.transform = `scale(${Math.min(stage.clientWidth / parseFloat(node.style.width), stage.clientHeight / parseFloat(node.style.height))})`;
+      const node = stage.firstElementChild;
+      const { clientWidth, clientHeight } = stage;
+      if (!node || !clientWidth || !clientHeight) return;
+      const scale = Math.min(clientWidth / parseFloat(node.style.width), clientHeight / parseFloat(node.style.height));
+      node.style.transform = `scale(${scale})`;
     }
     function stopPresentation() { if (presentation) presentation.close(); }
     function present() {
@@ -781,9 +779,17 @@
       let enteredFullscreen = false;
       presentation = document.createElement('dialog'); presentation.className = 'slide-presentation'; presentation.setAttribute('aria-label', 'Slideshow presentation'); presentation.setAttribute('aria-description', 'Use arrow keys or click to change slides. Escape returns to editing.'); presentation.tabIndex = -1;
       stage = document.createElement('div'); stage.className = 'slide-stage';
-      function draw() { window.HandoutVideo.stop(stage); stage.replaceChildren(canvas(scenes[presentationIndex])); presentation.dataset.slideIndex = presentationIndex; requestAnimationFrame(fitStage); }
+      function draw() {
+        window.HandoutVideo.stop(stage);
+        stage.replaceChildren(canvas(scenes[presentationIndex]));
+        presentation.dataset.slideIndex = presentationIndex;
+        fitStage();
+      }
       function advance(delta) { presentationIndex = Math.max(0, Math.min(scenes.length - 1, presentationIndex + delta)); draw(); }
       presentation.append(stage); document.body.append(presentation); presentation.showModal();
+      // Native fullscreen can change the stage size after the first draw.
+      const stageResize = new ResizeObserver(fitStage);
+      stageResize.observe(stage);
       presentation.addEventListener('keydown', event => {
         event.stopPropagation();
         if (event.target.closest('.video-player') && event.key !== 'Escape') return;
@@ -799,6 +805,7 @@
       document.addEventListener('fullscreenchange', onFullscreen);
       const nativeTask = window.handoutDesktop?.setPresentation ? window.handoutDesktop.setPresentation(true) : null;
       presentation.addEventListener('close', () => {
+        stageResize.disconnect();
         document.removeEventListener('fullscreenchange', onFullscreen); const old = presentation; presentation = null; stage = null;
         if (nativeTask) nativeTask.then(() => window.handoutDesktop.setPresentation(false)).catch(() => {});
         if (enteredFullscreen && document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -812,11 +819,10 @@
       if (presentation && text !== lastText) { suppressPresentationJump = true; stopPresentation(); }
       lastText = text;
       const parsed = model.parse(text); mode = parsed.enabled;
-      document.body.classList.toggle('slides-document', mode); slideTools.hidden = !mode; navigation.hidden = !mode; outline.hidden = !mode; summary.hidden = true;
+      document.body.classList.toggle('slides-document', mode); navigation.hidden = !mode; outline.hidden = !mode; summary.hidden = true;
       if (mode) { preview.tabIndex = 0; preview.setAttribute('aria-label', 'Slide preview. Use Tab to select elements, Escape then Tab to leave, or arrow keys to change slides.'); }
       else if (window.handoutDesktop) { preview.tabIndex = 0; preview.setAttribute('aria-label', 'Handout preview'); }
       else { preview.removeAttribute('tabindex'); preview.removeAttribute('aria-label'); }
-      if (heading) heading.textContent = mode ? 'Slide preview' : 'Print preview';
       if (!mode) { closeTemplates();stopDrag();inspector.hidden=true;selectedElement=null;if (presentation) stopPresentation(); return false; }
       deck = parsed; imageResolver = resolveImage; imageDimensions=new Map();
       linkTargets = window.HandoutLinks.targets(text, deck);

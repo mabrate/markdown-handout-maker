@@ -11,11 +11,12 @@
     <section class="preview-panel">
       <div class="preview-heading">
         <span>Print preview</span><span id="page-count">0 pages</span><button id="present-handout" type="button" title="Present this handout fullscreen">Present</button>
-        <div class="slide-tools" role="group" aria-label="Slide actions" hidden>
-          <button id="fit-slide-content" type="button" title="Fit content to the selected slide. Undo restores the previous layout.">Fit content</button>
-          <button id="slide-footer" type="button">Footer</button>
-          <button class="slide-present" type="button" aria-label="Present" title="Present slides (F5)"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 16v5M8 21h8" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m10 6 5 3.5-5 3.5z" fill="currentColor"/></svg></button>
-        </div>
+      </div>
+      <div class="slide-navigation" role="group" aria-label="Slide navigation" hidden>
+        <button class="slide-previous" type="button">Previous slide</button>
+        <span class="slide-counter" aria-live="polite"></span>
+        <button class="slide-next" type="button">Next slide</button>
+        <button class="slide-present" type="button" aria-label="Present" title="Present slides (F5)"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 16v5M8 21h8" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m10 6 5 3.5-5 3.5z" fill="currentColor"/></svg></button>
       </div>
       <div id="preview" aria-live="polite"></div>
     </section>

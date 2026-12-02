@@ -1,5 +1,7 @@
 # Markdown slide decks
 
+Share this GitHub link in an AI conversation. <https://github.com/mabrate/markdown-handout-maker/blob/main/demo/SLIDES_GUIDE.md>
+
 Use this guide when an AI agent creates or revises presentations for The Markdown Handout Maker. Return one complete Markdown file and keep its images beside it or in a nearby images folder.
 
 Separate slides with a line containing three dashes: `---`. Arrange content with `:::` blocks when needed. There are no slide layout types to select.
@@ -347,7 +349,7 @@ layouts.
 - **Two columns: text + image:** a title, three brief teaching points, and an image in a separate column. Replace `image.jpg` with a real lesson image.
 - **Title slide:** a large, centered title and a separate subtitle. Both are independently movable and use the current theme's text color.
 
-Right-click or Ctrl-click the slide preview to open the radial insert menu. Hover over **Text**, **Media**, **Layout**, or **Slide** for options. Press **Esc** or click outside to close it. The slide actions above the thumbnails provide **Fit content**, **Footer**, and **Present**. The syntax guide is under **Help → Slide Syntax Guide**.
+Right-click or Ctrl-click the slide preview to open the radial insert menu. Hover over **Text**, **Media**, **Layout**, or **Slide** for options. **Fit content** and **Footer** are in **Slide**. Press **Esc** or click outside to close the menu. Click **Present** beside **Next slide** to start the slideshow. The syntax guide is under **Help → Slide Syntax Guide**.
 
 Right-click and Ctrl-click add content at the bottom of the current slide. To
 insert after an element, hover over it and click the **+** beside it. You can
@@ -363,7 +365,7 @@ Use `:::background` for a full-slide image and `:::text` for text placed over it
 ![Garden](garden.jpg)
 :::
 
-:::text x=10% y=65% width=80% size=54 color=white
+:::text x=10% y=65% width=80% size=54 color=white letter-spacing=1.5
 **Garden Observations**
 :::
 ```
@@ -387,6 +389,7 @@ Text options:
 | `x`, `y` | Top-left corner as percentages of the full slide, 0–100% | `10%`, `65%` |
 | `width` | Text wrapping width, 1–100% of the full slide | `80%` |
 | `size` | Font size in points, 8–144 | `54` |
+| `letter-spacing` | Extra space between letters in points, from `-20` to `20`. Negative values tighten the text. | `0` |
 | `color` | A basic color name such as `white`, `black`, `yellow`, or a hex color such as `#FFFFFF` | `white` |
 | `align` | `left`, `center`, `right` | `left` |
 | `font` | `Arial`, `TrebuchetMS`, `Calibri`, `Georgia`, `Verdana`, `CourierNew` | Current theme's font |
@@ -400,12 +403,12 @@ Use **Insert → Slide Elements → Background Image** or **Positioned Text** to
 Click a background or text block in the preview, or place the editor cursor inside its Markdown block. A settings row appears above the slide:
 
 - **Background:** image filename, crop position, overlay, opacity, and Remove background.
-- **Text:** font size, color, font, alignment, left/top position, and wrapping width.
+- **Text:** font size, letter spacing, color, font, alignment, left/top position, and wrapping width.
 - **Image or QR code:** physical width, plus a proportional resize handle on the selected image.
 
 Every change updates the Markdown, saves with the document, supports Undo, and carries through to PDF and PowerPoint. The settings row and resize handles stay out of presenting and exported documents. Click ordinary text, a heading, code, or a list and choose **Position freely** to convert it into a movable text block at its current position. A whole list moves together and retains native bullets. Positioned text overlays other content; flowing text can reflow after conversion, so review the arrangement.
 
-The **Footer** button in the slide preview toolbar creates a starter footer if
+**Footer** in the radial menu’s **Slide** category creates a starter footer if
 none exists and opens its settings. **Insert → Slide Elements → Footer** does
 the same. An existing or inherited footer opens without duplication. New footers
 apply to the current slide; enable **Continue on following slides** to reuse

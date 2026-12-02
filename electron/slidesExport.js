@@ -121,7 +121,7 @@ async function buildPresentation(text, { root = null, documentPath = null } = {}
             if(i<element.paragraphs.length-1)runs[runs.length-1].options.breakLine=true;
           }
         }
-        page.addText(runs, { ...position, fontFace: element.code ? 'Courier New' : element.font || theme.font, fontSize: element.fontSize, color: element.color, align: element.align || 'left', margin: 0, breakLine: false, valign: 'top', lineSpacingMultiple: element.lineHeight || 1.2, paraSpaceAfter: 0, fit: 'none' });
+        page.addText(runs, { ...position, fontFace: element.code ? 'Courier New' : element.font || theme.font, fontSize: element.fontSize, color: element.color, align: element.align || 'left', margin: 0, breakLine: false, valign: 'top', lineSpacingMultiple: element.lineHeight || 1.2, paraSpaceAfter: 0, fit: 'none', charSpacing: element.letterSpacing });
       } else if (element.type === 'image') {
         try {
           if (!images.has(element.src)) images.set(element.src, await imageData(element.src, root, documentPath));
