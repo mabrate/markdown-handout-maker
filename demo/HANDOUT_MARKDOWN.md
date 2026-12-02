@@ -9,6 +9,23 @@ File and output conventions:
 - I may target a standard single-page handout, a multi-page packet, an individual half-letter handout, two duplicate half-sheets on one letter sheet, or a booklet imposed on 8.5x11 or 11x17 paper.
 - Choose print layout in the app, or set it with the optional `layout` YAML setting below. Write to the requested target: keep half-sheets especially compact, use intentional page breaks for packets, and organize booklet pages in normal reading order because the tool performs imposition automatically. The 8.5x11 booklet has 5.5x8.5 pages; print its landscape sheets double sided, flipping on the short edge.
 
+For a printable handout, write any visible learning objective as ordinary
+Markdown. For a classroom deck with `type: slides`, put the class objective
+in a `:::footer` block. [Slide Syntax Guide](SLIDES_GUIDE.md#class-objectives-and-slide-footers)
+
+## Editing and inserting in the preview
+
+Click an element in the preview to select its source. Double-click editable
+text, a list item, or a table cell to edit it in the preview, or select it
+and press **Enter**. Use **Esc** to cancel a draft. Committed changes update
+the Markdown and support Undo.
+
+Right-click or Ctrl-click a preview block to open the radial insert menu
+and add content after that block. With the preview focused, **Shift+F10**
+opens the menu from the keyboard. To turn text already in the Markdown
+editor into a list, table, questions, columns, or cards, select the text
+and choose **Edit → Convert Selection…**.
+
 ## YAML front matter
 
 An optional YAML block at the first line of a handout controls its layout and can
@@ -146,23 +163,22 @@ scope selectors to `.handout-page` so they do not affect the editor UI.
 </style>
 ```
 
-The **Insert → Advanced → Style Block** command inserts a starter block. Raw
-HTML other than supported `<br>` and `<style>` blocks should be avoided; other
-raw HTML is escaped by the renderer.
+The **Insert → Advanced → Style Block** command inserts a starter block.
 
 Authoring constraints:
 - Keep questions and their answer areas together when practical.
 - Use {{lines:N}} for written responses and {{space:N...}} for drawing or calculations.
 - Keep each :::wrap section short enough to fit on one page.
 - Use concise headings and predictable instructional language.
-- Avoid raw HTML other than <br>; the renderer escapes other raw HTML. HTML comments (<!-- ... -->) are removed and do not appear in the rendered output.
+- Use supported Markdown blocks for layout, HTML worksheet tables when you need fixed column widths, and scoped `<style>` blocks for document-specific styles. HTML comments (`<!-- ... -->`) are removed from the rendered output.
 - Avoid presenting questions in a grid layout. Use tables for that if the aim is to save space. There is not enough writing space for questions in a grid layout.
 - Multiple consecutive spaces are preserved: runs of two or more spaces in the source are converted to non-breaking spaces so you can add extra spacing in a controlled way.
 Both handouts and slides accept `:::grid` / `:::cell` and the equivalent
 `:::columns` / `:::column` syntax, including fractional `widths=` values.
 The Insert menu uses the same Markdown for shared blocks in either format.
-Worksheet questions and answer spaces are handout-only; backgrounds, positioned
-text, and presenter notes are slide-only. Inapplicable Insert commands are grayed out.
+Worksheet questions and answer spaces are handout-only. Backgrounds, positioned
+text, presenter notes, and `:::footer` are slide-only. Inapplicable Insert
+commands are grayed out.
 
 - Grid / column closing guidance: use `:::grid` with `:::cell` markers to separate cells and a single closing `:::` to end the grid. Do not rely on using a lone `:::` to "close" a cell — that is ambiguous. If you accidentally use `:::` to close a cell and then immediately write another `:::`, the parser will accept the double `:::` sequence (both are consumed), but the recommended, unambiguous pattern is shown below:
 
@@ -187,7 +203,7 @@ Question and answer-key syntax (teacher features)
   - (D) H2O
   :::
 
-- The `id=` is optional; if omitted an internal numeric id is assigned. The `type=` helps future grading features — currently `type=mc` and `type=short` are supported.
+- The `id=` is optional. Use `type=mc` for multiple choice, `type=true-false` for true or false, and `type=short` for written responses.
 - Use **View → Toggle Answers** to highlight the correct choice(s) in the preview. Correct markers (`*`) are stripped from the student-facing export.
 - Short-answer questions use `type=short`. Provide the teacher answer inside an `:::answer` sub-block inside the `:::question` block. When "Show answers" is enabled the teacher answer is revealed in a handwritten font; otherwise a short answer area (a few lines) is shown for students.
 
@@ -206,6 +222,25 @@ Scoring and rubrics
 - Add `points=N` to a `:::question` block to include it in the document total.
 - Use `{{total-points}}` to display the total points and `{{grade}}` to display a student grade box such as `____ / 10`.
 - Rubrics generated by The Markdown Handout Maker are editable Markdown tables. Use one row per criterion with this pattern: `Criterion | Exceeds description | Meets description | Beginning description`.
+
+## Embedded videos
+
+Use **Insert → YouTube Video** or **Insert → Local Video**, or find them under
+**Media** in the radial menu. Keep local videos in the lesson folder and
+reference them by a relative path. Select a video in the preview to edit its
+settings.
+
+```markdown
+[youtube:https://www.youtube.com/watch?v=M7lc1UVf-VE]{start=30 width=4in qr=true qr-placement=right}
+
+[video:media/garden-tour.mp4]{width=4in}
+```
+
+YouTube options include a start time in seconds, `embed=false` to hide the
+player, and `link=false` to hide the clickable URL. With `qr=true`, use
+`qr-placement=below`, `qr-placement=left`, or `qr-placement=right`.
+Print and PDF output use reference cards for enabled players and include
+enabled URLs and QR codes.
 
 ## Personal Preference
 

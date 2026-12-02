@@ -6,6 +6,11 @@ Use this guide when an AI agent creates or revises presentations for The Markdow
 
 Separate slides with a line containing three dashes: `---`. Arrange content with `:::` blocks when needed. There are no slide layout types to select.
 
+**Class objectives go in `:::footer`.** Follow this pattern whenever you write
+or revise a classroom deck that includes a visible class objective. Keep the
+slide body available for the opening task and instruction.
+[Class objectives and slide footers](#class-objectives-and-slide-footers)
+
 ## Choosing and creating images
 
 - **Prefer public-domain or CC0 images:** use relevant photographs, historical images, and scientific illustrations. Verify the status on each source page; record its link, creator, and rights statement in the slide's `:::notes`.
@@ -54,13 +59,15 @@ A short introduction.
 
 ---
 
-# Learning objective
-
-We are learning to explain how evidence supports an idea.
+# Start here
 
 - Observe carefully.
 - Compare results.
 - Explain your reasoning.
+
+:::footer persist=true
+**Objective:** Explain how evidence supports an idea.
+:::
 
 ---
 
@@ -79,10 +86,10 @@ Each slide can have a `#` title followed by ordinary Markdown content. Text, ima
 | `theme` | `classroom`, `light`, `dark` |
 | `aspect` | `16:9`, `4:3` |
 
-Choose **Settings… → Document** (or **File → Document settings…**) for Slide
-theme and Slide aspect ratio. Apply updates the YAML and preview in one undoable
-edit; Cancel leaves them unchanged. These controls are kept out of the preview
-toolbar. Ordinary Markdown files without `type: slides` remain handouts.
+Choose **Settings…** beside the Markdown heading or **File → Document settings…**
+to set **Slide theme** and **Slide aspect ratio**. **Apply** updates the YAML and
+preview in one undoable edit. Ordinary Markdown files without `type: slides`
+open as handouts.
 
 The **Classroom** theme uses **Trebuchet MS** for headings, body text, and list
 numbers. **Light** and **Dark** use Arial. Positioned text inherits the theme's
@@ -91,11 +98,62 @@ computer running the app to use it in preview and PDF; otherwise the system
 substitutes another font. Editable PowerPoint exports request the same font,
 which must also be available on the computer opening the presentation.
 
-**Settings…** beside the Markdown heading (also **File → Document settings…**)
-edits the deck's theme and aspect ratio and includes an optional **Lesson info**
-section. Activity fields such as audience, learning goals, and duration are
-nested under `lesson-info`. Add custom lesson properties as needed. These values
-remain in the Markdown and do not appear on slides or printouts.
+The same dialog includes optional **Lesson info**. Activity fields such as
+audience, learning goals, and duration are nested under `lesson-info`. Add custom
+lesson properties as needed. This YAML stays in the source. Display the
+student-facing class objective with the footer block below.
+
+## Class objectives and slide footers
+
+Put the class objective in a top-level `:::footer` on the first slide where
+students should see it, usually the **Start here** or bell-ringer slide. Put
+`**Objective:**` and the objective on the same line. Keep the block outside
+columns and presenter notes, and close it with `:::`. Add `persist=true` if
+the objective should stay visible on later slides. The starter deck above
+carries its objective onto the **Reflect** slide.
+
+If a closing prompt should also appear in the footer, put `**Close:**` in a
+second paragraph in the same block. Each paragraph or image occupies an
+equal-width cell across the footer in source order. Use one footer block per slide.
+
+```markdown
+:::footer height=0.8 size=16 color=white background=navy persist=true
+**Objective:** Explain how evidence supports an idea.
+
+**Close:** Name one observation that supports your explanation.
+:::
+```
+
+- Omit `persist=true` to show the footer on one slide. A previous persistent
+  footer resumes on the following slide.
+- When the class objective changes, write a new `:::footer persist=true` on
+  the slide where the new objective starts.
+- Use an empty `:::footer hidden=true` block, closed with `:::`, to hide the
+  footer on one slide. Use `:::footer hidden=true persist=true` with the same
+  closing marker to stop it on that slide and the following slides.
+
+Footer paragraphs support bold, italic, inline code, and links. Images keep
+their proportions. Flowing slide content reserves space above the footer by
+default. `overlay=true` lets the footer overlay content. Check manually
+positioned text for overlap. A custom footer replaces the automatic slide
+number and appears in preview, presentation, PDF, and PowerPoint.
+
+| Option | Values | Default |
+| --- | --- | --- |
+| `height` | Minimum height, 0.25–2 inches. The footer grows to fit text. | `0.65` |
+| `size` | Text size, 8–48 points | `16` |
+| `color` | Supported color name or six-digit hex such as `#175A80` | Theme muted text color |
+| `background` | Supported color name or six-digit hex | Transparent |
+| `padding` | Vertical padding, 0–0.5 inches | `0.12` |
+| `gap` | Space between cells, 0–1 inches | `0.25` |
+| `align` | `left`, `center`, or `right` for text and images within each cell | `left` |
+| `persist`, `hidden`, `overlay` | `true` or `false` | `false` |
+
+Write numeric values without units. Use **Insert → Slide Elements → Footer**
+or **Slide → Footer** in the radial menu to add a footer or open the current
+footer's settings. Selecting a visible footer in the preview also opens its
+settings. **Continue on following slides** sets `persist=true`. Editing an
+inherited footer changes the block on the slide where it started.
 
 ## Columns
 
@@ -135,7 +193,9 @@ A short explanation.
 :::
 ```
 
-The **Columns** button inserts an editable example at the cursor. No layout selector is needed.
+Use **Insert → Layout → Columns…** or **Layout → Columns…** in the radial menu
+to insert columns. To lay out existing slide content, use **Create columns**
+from the slide's context menu when available.
 
 ## List layouts
 
@@ -339,6 +399,10 @@ Click a slide title, paragraph, bullet, image, table row, or code block in the p
 
 With focus in the slide preview, press **Tab** or **Shift+Tab** to select the next or previous element. The selection wraps within the current slide. Press **Esc**, then **Tab**, to leave the element loop.
 
+Double-click editable text, a list item, or a table cell to edit it in the
+preview. You can also select it and press **Enter**. **Esc** cancels the draft,
+and committed edits update the Markdown and support Undo.
+
 Hover in the gap between slide thumbnails or after the last thumbnail to
 reveal **+**. Click the circle to insert a heading and paragraph there. Hover
 over **+**, or focus it and press Down Arrow, for these editable Markdown
@@ -407,12 +471,6 @@ Click a background or text block in the preview, or place the editor cursor insi
 - **Image or QR code:** physical width, plus a proportional resize handle on the selected image.
 
 Every change updates the Markdown, saves with the document, supports Undo, and carries through to PDF and PowerPoint. The settings row and resize handles stay out of presenting and exported documents. Click ordinary text, a heading, code, or a list and choose **Position freely** to convert it into a movable text block at its current position. A whole list moves together and retains native bullets. Positioned text overlays other content; flowing text can reflow after conversion, so review the arrangement.
-
-**Footer** in the radial menu’s **Slide** category creates a starter footer if
-none exists and opens its settings. **Insert → Slide Elements → Footer** does
-the same. An existing or inherited footer opens without duplication. New footers
-apply to the current slide; enable **Continue on following slides** to reuse
-them. Footer creation supports Undo.
 
 ## Shared handout elements
 
@@ -511,6 +569,7 @@ Review overflow and image warnings before exporting. Split crowded content into 
 - Include the required YAML and separate slides with `---`.
 - Use a clear `#` title on each slide where appropriate.
 - Preserve the requested slide count, purpose, and student reading level.
+- Check that visible class objectives are in `:::footer` and that the correct objective appears on each intended slide.
 - Use `:::columns` for side-by-side content; close every content block.
 - Keep text brief and tables small enough to read on a projector.
 - Put teacher reminders and answers in `:::notes`, not on the visible slide.

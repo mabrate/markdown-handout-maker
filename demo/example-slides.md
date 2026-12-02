@@ -14,13 +14,15 @@ Ask students what they have noticed near ponds or streams.
 
 ---
 
-# Learning objective
-
-Identify living and nonliving parts of an ecosystem.
+# Start here
 
 - Observe an environment closely.
 - Sort examples using evidence.
 - Explain how two parts interact.
+
+:::footer persist=true
+**Objective:** Identify living and nonliving parts of an ecosystem.
+:::
 
 ---
 

@@ -4,6 +4,10 @@ Share this GitHub link in an AI conversation. <https://github.com/mabrate/markdo
 
 Use this guide when creating or revising a printable classroom handout for The Markdown Handout Maker. Treat the rules below as output requirements, not optional suggestions.
 
+If the requested output is a classroom slide deck, use `type: slides` and put
+each student-facing class objective in `:::footer`. [Slide Syntax Guide](SLIDES_GUIDE.md) ·
+[Class objectives in slide footers](#class-objectives-in-slide-footers)
+
 ## Output and file conventions
 
 - Return the complete handout as Markdown in one fenced code block unless I ask you to edit a file directly.
@@ -13,14 +17,14 @@ Use this guide when creating or revising a printable classroom handout for The M
 - Write pages in normal reading order. Use explicit page breaks only when the content needs them.
 - Keep the handout practical to revise later. Prefer short, independent sections over a layout whose parts depend on fixed numbering or fragile spacing.
 
-Click an element in the handout preview to highlight its source Markdown and scroll the editor to it. List items and table rows select their own source; clicking an image also keeps its resize control available. Ctrl-click links (⌘-click on Mac) to open them in your browser.
+Click an element in the handout preview to highlight its source Markdown and scroll the editor to it. List items and table rows select their own source; clicking an image also keeps its resize control available. Shift-click ordinary web links (⌘-click on Mac) to open them in your browser.
 
 ### Preview settings
 
 Click a supported element to open its contextual settings above the handout. The row stays visible while you scroll. Changes update the Markdown and support Undo; the controls do not appear in printing or PDF exports.
 
 - **Images:** image path, alt text, width, and in-flow/left-float/right-float placement. Existing image titles and other attributes are preserved.
-- **QR codes:** web URL, width, and placement. Use an `http://` or `https://` URL.
+- **QR codes:** web URL and width in inches. Use an `http://` or `https://` URL. Add `.float-left` or `.float-right` in Markdown to change placement.
 - **Questions:** points, answer-line count for short-answer questions, and a read-only teacher answer. Short-answer keys and marked correct choices appear in the settings even when answers are hidden in the handout. Missing keys show "No answer provided." Prompts, choices, correct-answer markers, IDs, and teacher answers remain in the source.
 - **Grids:** column count, fractional widths such as `1/3,2/3`, and card borders. Changing the column count clears custom widths and reflows the existing cells.
 - **Drawing and answer spaces:** height/line count, drawing style, and inline/new-line answer placement.
@@ -311,35 +315,38 @@ Place document-specific CSS in a `<style>` block and scope every selector to `.h
 
 Use the built-in syntax when it already solves the problem. Do not add ornamental CSS or JavaScript. Custom HTML and CSS should support the worksheet's instructional purpose and remain compatible with printing. Avoid fixed heights that may clip student text. Prefer inches for print-specific measurements and percentages for table columns.
 
-## Slide footer blocks
+## Class objectives in slide footers
 
-Use `:::footer` only when the requested document is a slideshow with `type: slides`
-in its opening YAML. This block is not supported in ordinary printable handouts.
-For a slide deck, follow `SLIDES_GUIDE.md` for the rest of the slide syntax.
+In a deck with `type: slides`, place the visible class objective in a top-level
+`:::footer` block. Start it on the first slide where students should see the
+objective, usually the **Start here** or bell-ringer slide. Keep the block
+outside columns and presenter notes. Use `persist=true` when the objective
+should stay visible on later slides. For printable handouts, write a visible
+objective as ordinary Markdown.
 
-A footer contains ordinary Markdown paragraphs and images. Each image and each
+A footer contains ordinary Markdown paragraphs and images. Each image and
 paragraph occupies an equal-width cell in a single horizontal row, in source
-order. Separate paragraphs with blank lines. For example, this creates three
-side-by-side cells: a logo, a lesson label, and a reminder.
+order. If a closing prompt belongs beside the objective, add it as a separate
+paragraph in the same block.
 
 ```md
-:::footer height=0.8 size=16 color=white background=navy padding=0.12 gap=0.25 align=left persist=true
-![School logo](images/logo.png)
+:::footer height=0.8 size=16 color=white background=navy persist=true
+**Objective:** Use observations to explain what makes a circuit work.
 
-Science · Circuits
-
-Record evidence and explain your thinking.
+**Close:** Name one observation that supports your explanation.
 :::
 ```
+
+Before returning a slide deck, check that each visible class objective uses
+`:::footer` and that it appears on every intended slide.
 
 Use relative image paths and descriptive alt text. Images retain their aspect
 ratio and fit inside their cells. `align` controls both text and image alignment
 within each cell. Text keeps its selected point size. The footer grows from its
 specified minimum height to fit wrapped text and reserves the extra space above
 it. If text cannot fit on the slide, shorten it or reduce its size. Bold, italic,
-inline code, and links work in footer paragraphs. Spaces before closing emphasis
-markers are accepted in footer labels, such as `**Objective: **Text`.
-Do not put tables, videos, columns, or other layout blocks inside a footer.
+inline code, and links work in footer paragraphs. Keep tables, videos, and
+layout blocks in the slide body.
 
 | Option | Values and behavior | Default |
 | --- | --- | --- |
@@ -387,9 +394,9 @@ Footer blocks appear in preview, presentation, PDF, and PowerPoint exports.
 Manually positioned text is not moved to avoid footers. Check for overlap,
 especially with `overlay=true`. The footer properties editor is available by
 clicking footer content, placing the source cursor inside its block, or choosing
-**Footer** in the slide preview toolbar. If no footer exists, this button or
-**Insert → Slide Elements → Footer** creates a starter footer on the current
-slide and opens its settings. New footers apply only to their own slide unless
+**Slide → Footer** in the radial menu. Use the same radial command or
+**Insert → Slide Elements → Footer** to add a starter footer when the current
+slide has none. New footers apply only to their own slide unless
 **Continue on following slides** is enabled. Editing an inherited footer updates
 its original block. Creation and edits support Undo.
 
@@ -446,8 +453,6 @@ Provide the concise teacher answer.
 Ask for individual evidence of learning. {{lines:3:inline}}
 ```
 
-My handout request follows:
-
 ## Embedded videos
 
 Use a standalone line for a YouTube video or a local video file:
@@ -455,7 +460,7 @@ Use a standalone line for a YouTube video or a local video file:
 ```md
 [youtube:https://www.youtube.com/watch?v=M7lc1UVf-VE]
 
-[youtube:https://youtu.be/M7lc1UVf-VE?t=30]{width=5in start=30}
+[youtube:https://youtu.be/M7lc1UVf-VE]{width=5in start=30 qr=true qr-placement=right}
 
 [video:media/garden-tour.mp4]{width=5in}
 ```
@@ -464,6 +469,9 @@ Use a standalone line for a YouTube video or a local video file:
 - YouTube supports watch/share/Shorts/embed URLs and bare video IDs. Click **Load YouTube video**, then use its player. An internet connection and a video that permits embedding are required. The app uses YouTube's privacy-enhanced player and does not load it until clicked.
 - `start` is an optional YouTube start time in whole seconds (0–86400). A URL's `t` or `start` value is used when the explicit setting is absent.
 - `width` accepts `in`, `cm`, `mm`, `px`, or `%`. Leave it out for the available column width. Videos use a 16:9 player area.
+- Set `embed=false` to hide the player, `link=false` to hide the clickable URL, or `qr=true` to add a QR code. Set `qr-placement` to `below`, `left`, or `right`.
 - Local filenames are relative to the Markdown file and must resolve inside the open lesson folder. Use `%20` for spaces, or insert the video from its file-browser preview. MP4 is recommended; M4V, WebM, OGV/OGG, and MOV are also recognized, with playback depending on the file's codecs and the platform.
 - Click a video in the file browser to preview it, then choose **Insert video**. Local playback works offline and does not copy the video into Markdown. Keep the video with the lesson files when sharing.
-- Printed handouts and PDFs show a reference card with the YouTube URL or local filename instead of an interactive player. Video syntax inside fenced code remains literal.
+- Printed handouts and PDFs show reference cards for enabled players and include enabled links and QR codes. Video syntax inside fenced code remains literal.
+
+My handout request follows:

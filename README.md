@@ -586,33 +586,35 @@ the same checks in Electron; the browser version accepts `CHROME_PATH`.
 
 ### Slide footer blocks
 
+Put the student-facing class objective in a `:::footer` on the first slide
+where it should appear, usually the **Start here** or bell-ringer slide.
+Set `persist=true` when the objective should carry forward. A closing prompt
+can share the footer as its own paragraph. [Slide Syntax Guide](demo/SLIDES_GUIDE.md#class-objectives-and-slide-footers)
+
 Choose **Slide → Footer** in the radial menu, or **Insert → Slide Elements →
 Footer** in the menu bar, to add a starter footer and open its settings. The
 starter text is selected in Markdown so you can
 replace it. The new footer applies only to that slide; enable **Continue on
 following slides** to reuse it. If a footer already exists or is inherited, the
-**Footer** button above the thumbnails opens its settings. Hidden footers remain hidden
+same menu commands open its settings. Hidden footers remain hidden
 until you change **Hide footer**. Creation and edits support Undo.
 
-Click **Present** above the slide thumbnails or press F5 to start the slideshow.
+Click **Present** beside **Next slide** or press F5 to start the slideshow.
 Slide syntax help is under **Help → Slide Syntax Guide**.
 
-You can also place a footer block anywhere within a slide. Each image or paragraph gets an
+You can place a footer block at the top level within a slide. Each image or paragraph gets an
 equal-width cell across the footer, in source order; separate paragraphs with a
 blank line. Images preserve their proportions. Text keeps the selected point
 size, and the footer grows from its specified minimum height when needed.
 Text that cannot fit on the slide produces a warning.
 
-Footer text supports **bold**, *italic*, inline code, and links. A space before
-an emphasis marker also works in footer labels, such as `**Objective: **Text`.
+Footer text supports **bold**, *italic*, inline code, and links.
 
 ```markdown
 :::footer height=0.8 size=16 color=white background=navy persist=true
-![School logo](images/logo.png)
+**Objective:** Identify living and nonliving parts of an ecosystem.
 
-Science · Ecosystems
-
-Record evidence and explain your thinking.
+**Close:** Explain one interaction you observed.
 :::
 ```
 
