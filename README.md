@@ -359,6 +359,9 @@ and slide decks. Unsupported entries and their groups are grayed out:
 
 - Images, drawings, links, QR codes, videos, headings, checklists, Markdown tables,
   rubrics, columns, and card grids work in both formats.
+- **Insert → Thinking Maps** adds Circle, Flow, and Tree Maps to either format.
+  In the radial menu, find them under **Thinking Maps**. Select a map in the preview
+  and choose its **Edit** button to reopen its settings.
 - **Handout Elements**, image/text wrapping, page breaks, and custom style blocks
   are available in handouts. **Slide Elements** adds backgrounds, positioned text,
   presenter notes, centered text, slide list layouts, and footers.
@@ -370,8 +373,8 @@ and slide decks. Unsupported entries and their groups are grayed out:
   example document.
 
 Right-click or **Ctrl-click** the preview to open the radial insert menu. Hover
-over **Text**, **Media**, **Layout**, or **Questions** (**Slide** in a deck) to
-reveal an outer ring of options. Click outside the menu or press **Esc** to
+over **Text**, **Media**, **Layout**, **Thinking Maps**, or **Questions**
+(**Slide** in a deck) to reveal an outer ring of options. Click outside the menu or press **Esc** to
 close it. With the preview focused, **Shift+F10** opens the menu from the
 keyboard. Use Left and Right to choose a category, then Down to enter its
 options.

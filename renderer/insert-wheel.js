@@ -1,12 +1,14 @@
 (function () {
   'use strict';
-  const { find, applicable, label } = window.HandoutInsert;
-  const categories = [
+  const { find, applicable, label, groups } = window.HandoutInsert;
+  const maps = groups.find(group => group.label === 'Thinking Maps');
+  const sharedCategories = [
     ['Text', ['paragraph', 'heading', 'bulleted-list', 'checklist', 'link', 'internal-link']],
     ['Media', ['image', 'drawing', 'qr', 'youtube', 'video']],
     ['Layout', ['table', 'rubric', 'columns', 'cards', 'wrap', 'pagebreak', 'style']],
-    ['Questions', ['question', 'multiple-choice', 'lines', 'inline-lines', 'space', 'box', 'dots', 'total-points', 'grade-box']]
+    [maps.label, maps.items.map(item => item.id)]
   ];
+  const handoutCategory = ['Questions', ['question', 'multiple-choice', 'lines', 'inline-lines', 'space', 'box', 'dots', 'total-points', 'grade-box']];
   const slideCategory = ['Slide', ['background', 'text', 'notes', 'center', 'list', 'footer', 'fit']];
   const center = 218;
 
@@ -72,7 +74,9 @@
       close();
       const context = prepare(afterElement || target, !!afterElement);
       if (!context) return;
-      const items = context.mode === 'slides' ? [...categories.slice(0, 3), slideCategory] : categories;
+      const items = [...sharedCategories, context.mode === 'slides' ? slideCategory : handoutCategory];
+      const categorySpread = 360 / items.length;
+      const categoryAngle = index => -90 + index * categorySpread;
       const categoriesButtons = [];
       active = -1;
       outer.hidden = true;
@@ -90,7 +94,7 @@
           const button = choice(label(item, context.mode));
           button.disabled = !applicable(item, context);
           if (button.disabled && item.saved) button.title = 'Save the document before adding image files.';
-          sector(button, -90 + index * 90 + ordinal * spread, spread - 2, 116, 214);
+          sector(button, categoryAngle(index) + ordinal * spread, spread - 2, 116, 214);
           button.onclick = () => { close(); insert(item.id, context); };
           return button;
         }));
@@ -100,7 +104,7 @@
         const button = choice(name);
         button.setAttribute('aria-expanded', 'false');
         button.setAttribute('aria-controls', outer.id);
-        sector(button, -90 + index * 90, 88, 36, 110);
+        sector(button, categoryAngle(index), categorySpread - 2, 36, 110);
         button.addEventListener('pointerenter', () => {
           // Let the pointer pass through a neighboring sector on its way out.
           if (active < 0) expand(index);

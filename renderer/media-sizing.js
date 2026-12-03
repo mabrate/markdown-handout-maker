@@ -11,6 +11,13 @@
     path: match[2], start: match.index, end: match.index + match[0].length
   }));
 
+  function lengthInches(value, parentWidth = 0) {
+    const match = String(value || '').match(/^((?:\d+(?:\.\d+)?|\.\d+))(in|cm|mm|px|%)$/i);
+    if (!match) return null;
+    const number = Number(match[1]), units = { in: 1, cm: 1 / 2.54, mm: 1 / 25.4, px: 1 / 96, '%': parentWidth / 100 };
+    return number > 0 && Number.isFinite(number) ? number * units[match[2].toLowerCase()] : null;
+  }
+
   function withUpdatedWidth(attributes, width) {
     const retained = String(attributes || '').split(/\s+/).filter(Boolean).filter(attribute => !/^width=/i.test(attribute));
     retained.push(`width=${width}`);
@@ -37,5 +44,5 @@
     });
   }
 
-  return { imageRanges, updateImageWidth, updateQrWidth };
+  return { imageRanges, lengthInches, updateImageWidth, updateQrWidth };
 });

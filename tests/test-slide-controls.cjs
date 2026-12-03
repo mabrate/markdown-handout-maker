@@ -85,11 +85,6 @@ const handout = '# A handout\n\nHandout content.\n';
     await openSlideOptions(); await fit.click(); await page.waitForFunction(() => document.querySelector('#source').value.includes(':::fit'));
     const withFooter = model.parse(await source.inputValue()); assert.equal(withFooter.slides[0].footer.size, 24); assert.equal(withFooter.slides[0].notes, 'Private teacher notes.');
     await undo(beforeFit);
-    const slideshow = page.getByRole('dialog', { name: 'Slideshow presentation', exact: true });
-    for (const start of [() => present.click(), () => page.keyboard.press('F5')]) {
-      await start(); await slideshow.waitFor();
-      await page.keyboard.press('Escape'); await page.locator('.slide-presentation').waitFor({ state: 'detached' });
-    }
     const hidden = '---\ntype: slides\n---\n# Hidden\n\n:::footer hidden=true\nHidden text\n:::\n';
     await source.fill(hidden); await page.waitForFunction(() => document.querySelectorAll('.slide-outline button[data-slide-index]').length === 1);
     await editFooter(); assert.equal(await source.inputValue(), hidden); assert.equal(await page.getByLabel('Hide footer', { exact: true }).inputValue(), 'true');
@@ -118,6 +113,19 @@ const handout = '# A handout\n\nHandout content.\n';
     await page.waitForFunction(()=>document.querySelectorAll('.slide-outline button[data-slide-index]').length===1);
     assert.equal(model.plain(model.parse(await source.inputValue()).slides[0].title),'Second');assert(!(await source.inputValue()).includes('Private teacher notes.'));await undo(deck);
     if(temp)assert.equal(await fs.readFile(path.join(temp,'lesson','deck.md'),'utf8'),deck,'Deleting slides does not write the file until Save');
+    const slideshow = page.getByRole('dialog', { name: 'Slideshow presentation', exact: true });
+    for (const start of [() => present.click(), () => page.keyboard.press('F5')]) {
+      await start(); await slideshow.locator('.slide-canvas').waitFor();
+      await page.keyboard.press('Escape'); await slideshow.waitFor({ state: 'detached' });
+      if (application) await application.evaluate(async ({ BrowserWindow, Menu }) => {
+        const win = BrowserWindow.getAllWindows()[0];
+        for (let attempt = 0; attempt < 100; attempt++) {
+          if (!win.isFullScreen() && Menu.getApplicationMenu()) return;
+          await new Promise(resolve => setTimeout(resolve, 25));
+        }
+        throw Error('Presentation did not restore the window and menus');
+      });
+    }
     await page.locator('.document-tab-label').filter({ hasText: 'handout.md' }).click(); await page.locator('.handout-page').waitFor();
     assert.equal(await heading.isVisible(), true); assert.equal(await present.isVisible(), false);
     assert.deepEqual(errors, []);

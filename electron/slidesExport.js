@@ -8,6 +8,35 @@ const { checkedPath } = require('./fileBrowser');
 const { imageExtension } = require('./assetImport');
 const { compatiblePresentation } = require('./pptxCompatibility');
 const internalLinks = require('../renderer/internal-links');
+
+function addThinkingMap(page, pptx, element, theme, linkOptions) {
+  for (const part of element.geometry.parts) {
+    if (part.type === 'line') {
+      const { x1, y1, x2, y2, arrow } = part;
+      const backwards = x2 < x1 || y2 < y1;
+      const line = { color: theme.ink, width: part.strokeWidth ? part.strokeWidth * .75 : 1.1 };
+      if (arrow) line[backwards ? 'beginArrowType' : 'endArrowType'] = 'triangle';
+      page.addShape(pptx.ShapeType.line, {
+        x: element.x + Math.min(x1, x2) / 96, y: element.y + Math.min(y1, y2) / 96,
+        w: Math.abs(x2 - x1) / 96, h: Math.abs(y2 - y1) / 96, line
+      });
+      continue;
+    }
+    const position = { x: element.x + part.x / 96, y: element.y + part.y / 96, w: part.w / 96, h: part.h / 96 };
+    if (part.type === 'text') {
+      const runs = part.lineRuns.some(line => line.some(run => run.href))
+        ? part.lineRuns.flatMap((line, n) => line.map(({ text, href }, i) => ({
+          text, options: { ...linkOptions(href), ...(href ? { color: theme.accent, underline: true } : {}),
+            ...(n > 0 && i === 0 ? { softBreakBefore: true } : {}) }
+        }))) : part.lines.join('\n');
+      page.addText(runs, { ...position, fontFace: theme.font, fontSize: part.size * .75,
+        color: theme.ink, align: part.align, valign: 'mid', margin: 0, lineSpacingMultiple: 1.22, wrap: false });
+    } else {
+      page.addShape(pptx.ShapeType[part.type], { ...position,
+        line: { color: theme.ink, width: 1.1 }, fill: { color: theme.background, transparency: 100 } });
+    }
+  }
+}
 const { createQrSvg } = require('../renderer/qr-block');
 async function imageData(src, root, documentPath) {
   let bytes;
@@ -141,6 +170,8 @@ async function buildPresentation(text, { root = null, documentPath = null } = {}
             sizing: { type: 'crop', w: element.w, h: element.h, x: (w - element.w) * element.anchor[0], y: (h - element.h) * element.anchor[1] } });
           else page.addImage({ ...position, x: element.x + (element.w - w) / 2, y: element.y + (element.h - h) / 2, w, h, data, altText: element.alt });
         } catch (error) { throw Error(`Slide ${index + 1}, image “${element.src}”: ${error.message}`); }
+      } else if (element.type === 'thinking-map') {
+        addThinkingMap(page, pptx, element, theme, linkOptions);
       } else if (element.type === 'shape') {
         page.addShape(pptx.ShapeType.rect, { ...position, fill: { color: element.color, transparency: 100 - element.opacity }, line: { color: element.stroke || element.color, transparency: element.stroke ? 0 : 100, width:.7 } });
       } else if (element.type === 'table') {

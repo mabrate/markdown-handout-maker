@@ -78,7 +78,7 @@ const initial = `---\ntype: slides\ntheme: light\naspect: 4:3\n---\n# Observatio
     assert(parseFloat(first.h) < 41, 'The reported long-but-fitting bullet reserves one line');
     assert(Math.abs(parseFloat(next.y) - parseFloat(first.y) - parseFloat(first.h) - .16 * 96) < .01);
     await page.getByRole('button', { name: 'Present', exact: true }).click();
-    await page.locator('.slide-presentation').waitFor();
+    await page.locator('.slide-presentation .slide-canvas').waitFor();
     assert.deepEqual(await positions('.slide-presentation'), preview);
     await page.keyboard.press('Escape');
     await page.evaluate(() => window.menu({ command: 'export-pdf' }));

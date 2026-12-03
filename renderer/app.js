@@ -5,6 +5,7 @@ const pageCount = document.querySelector("#page-count");
 const layoutSelect = document.querySelector("#layout-select");
 const previewPanel = document.querySelector(".preview-panel");
 const workspace = document.querySelector(".workspace");
+const thinkingMap = window.HandoutThinkingMap;
 const assetMap = new Map();
 const videoObjectUrls = new Set();
 const videoAssetMap = new Map();
@@ -23,12 +24,23 @@ let currentDocumentPath = null;
 let lastDocumentMode;
 let insertWheel;
 let previewEditing;
+let editThinkingMap;
+function thinkingMapEditButton(diagram) {
+  if (!diagram || !editThinkingMap) return null;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'thinking-map-edit';
+  button.textContent = `Edit ${thinkingMap.names[diagram.dataset.thinkingMap]}…`;
+  button.onclick = event => editThinkingMap(event, diagram);
+  return button;
+}
 const slideStudio = window.SlideStudio.mount({ source, preview, previewPanel,
   edit: replaceEditorSelection, pptx: exportSlidesPowerPoint, pdf: exportHandout, video: videoAssetUrl, refresh: render,
   beginPresentation() { insertWheel?.close(); previewEditing?.clear(); },
   openInsertAfter: (event, element) => insertWheel?.openAfter(event, element),
   insertBlock: insertPreviewBlock,
   imageEditButton: vectorImageButton,
+  thinkingMapEditButton,
   navigateElement(target) {
     const range = previewEditing?.select(target);
     if (!range) return false;
@@ -42,7 +54,7 @@ const internalLinks = window.HandoutLinks.mount({ source, preview, previewPanel,
   edit: replaceEditorSelection, insertBlock: insertPreviewBlock, refresh: render, status: statusText
 });
 const handoutInspector = window.HandoutSettings.mount({source, preview, previewPanel, edit: replaceEditorSelection, isSlides: isSlideDocument,
-  imageEditButton: (path, url) => vectorImageButton((path && slideImageUrl(path)) || url)});
+  imageEditButton: (path, url) => vectorImageButton((path && slideImageUrl(path)) || url), thinkingMapEditButton});
 const handoutPresenter = window.HandoutPresentation.mount({ source, preview, previewPanel, prepare: render,
   hideTools() { insertWheel?.close(); previewEditing?.clear(); handoutInspector.hide(); document.querySelector('.media-resize-outline')?.remove(); }
 });
@@ -579,6 +591,17 @@ function parseBlocks(markdown, numbering = { questionNumber: 1 }, sourceOffset =
     if (!line.trim()) { emit(""); i++; continue; }
     if (/^ {0,3}#{1,2}(?:\s|$)/.test(line)) emit("<!--HANDOUT_QUESTION_RESET-->");
 
+    const diagram = thinkingMap.read(lines, i);
+    if (diagram) {
+      const token = `@@BLOCK${placeholders.length}@@`;
+      placeholders.push({ type: 'thinking-map', ...diagram });
+      emit('');
+      emit(token, diagram.end);
+      i = diagram.end;
+      emit('');
+      continue;
+    }
+
     const video = window.HandoutVideo.parse(line);
     if (video) {
       const token = `@@BLOCK${placeholders.length}@@`;
@@ -664,7 +687,7 @@ function parseBlocks(markdown, numbering = { questionNumber: 1 }, sourceOffset =
           i++;
           continue;
         }
-        if (/^:::(question|answer|wrap|grid|columns|checklist)(?:\s+.*)?$/.test(nested)) depth++;
+        if (thinkingMap.opening.test(lines[i]) || /^:::(question|answer|wrap|grid|columns|checklist)(?:\s+.*)?$/.test(nested)) depth++;
         else if (nested === ":::") {
           if (depth > 0) depth--;
           else break;
@@ -787,6 +810,12 @@ function parseBlocks(markdown, numbering = { questionNumber: 1 }, sourceOffset =
     }
 
     if (block.type === 'video') return located(window.HandoutVideo.markup(block.video, videoAssetUrl));
+
+    if (block.type === 'thinking-map') {
+      if (!block.closed) return located(`<p class="thinking-map-syntax-warning">${escapeHtml([...block.warnings, thinkingMap.warning].join(' '))}</p>`);
+      numbering.maps?.set(block.sourceLocation[0], { map: block.map, warnings: block.warnings });
+      return located(`<div class="thinking-map" data-thinking-map="${block.map.kind}"></div>`);
+    }
 
     if (block.type === "qr") {
       return located(window.HandoutQr.renderQrBlock(block.value, block.attributes));
@@ -1020,7 +1049,7 @@ function applyLayout() {
   printStyle.textContent = `@page { size: ${layout.page}; margin: 0; }`;
 }
 
-function paginate(blocks) {
+function paginate(blocks, maps) {
   preview.innerHTML = "";
   let content = makePage();
   for (const block of blocks) {
@@ -1032,6 +1061,21 @@ function paginate(blocks) {
     wrapper.innerHTML = block.html;
     const node = wrapper.firstElementChild;
     content.append(node);
+    for (const diagram of node.querySelectorAll('.thinking-map[data-thinking-map]')) {
+      const entry = maps.get(Number(diagram.dataset.sourceStart));
+      if (!entry) continue;
+      const { map, warnings } = entry;
+      const geometry = thinkingMap.layout(map, Math.max(32, diagram.clientWidth), { maxHeight: content.clientHeight });
+      diagram.innerHTML = thinkingMap.markup(geometry, map.kind);
+      if (warnings.length || geometry.tooNarrow || geometry.dimensionWarning) {
+        const notice = document.createElement('p');
+        notice.className = 'thinking-map-syntax-warning';
+        notice.textContent = [...warnings, geometry.tooNarrow && thinkingMap.widthWarnings[map.kind], geometry.dimensionWarning].filter(Boolean).join(' ');
+        diagram.after(notice);
+      }
+      const warning = geometry.crowded ? 'Some labels extend below the circle.' : '';
+      diagram.title = window.handoutDesktop ? (warning + ' Select the map to show editing controls.').trim() : warning;
+    }
     if (content.scrollHeight > content.clientHeight + 1 && content.children.length > 1) {
       node.remove();
       content = makePage();
@@ -1078,7 +1122,8 @@ function render() {
   const visibleSource = withoutDocumentSettings(source.value);
   const prefixLength = source.value.length - visibleSource.length;
   const sourceOffset = (source.value.slice(0, prefixLength).match(/\n/g) || []).length;
-  paginate(parseBlocks(visibleSource, { questionNumber: 1 }, sourceOffset));
+  const maps = new Map();
+  paginate(parseBlocks(visibleSource, { questionNumber: 1, maps }, sourceOffset), maps);
   internalLinks.assignAnchors();
   handoutInspector.refresh();
   statusText.textContent = "Preview updated";
@@ -1215,6 +1260,18 @@ if (window.handoutDesktop) {
     insertLink: () => insertContent('link'), revealText: (start, end) => revealSourceSelection(start, end, { preservePreview: true }),
     selectSlideElement: slideStudio.selectElement
   });
+  editThinkingMap = (event, diagram) => {
+    if (!diagram || !preview.contains(diagram) || !previewEditing.isRendered || source.disabled) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    openThinkingMapEditor(diagram.dataset.thinkingMap, { diagram });
+  };
+  preview.addEventListener('dblclick', event => editThinkingMap(event, event.target.closest('[data-thinking-map]')), true);
+  preview.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && event.target === preview && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      editThinkingMap(event, preview.querySelector('[data-thinking-map].is-preview-selected'));
+    }
+  }, true);
   new ResizeObserver(() => {
     previewPanel.style.setProperty('--preview-heading-height', previewHeading.offsetHeight + 'px');
   }).observe(previewHeading);
@@ -1542,7 +1599,7 @@ if (window.handoutDesktop) {
     const inCode = fences.some(({ map: [from, to] }) => from <= lastLine && firstLine < to);
     for (const { map: [from, to] } of fences) lines.fill('', from, to);
     // These blocks use a closing ::: line that a generated block could close early.
-    const protectedBlock = /^\s*:::(?:notes|question|answer|checklist|list|wrap|footer|text)(?:\s|$)/;
+    const protectedBlock = /^\s*:::(?:notes|question|answer|checklist|list|wrap|footer|text|thinking-map)(?:\s|$)/;
     const precedingMarker = lines.slice(0, firstLine).findLast(line => protectedBlock.test(line) || /^\s*:::\s*$/.test(line));
     if (start < bodyStart || crossesBoundary || inCode || (block && protectedBlock.test(precedingMarker || ''))) {
       statusText.textContent = 'Highlight values in regular document or slide content.';
@@ -1820,14 +1877,18 @@ if (window.handoutDesktop) {
   previewPanel.addEventListener('scroll', () => document.querySelector('.media-resize-outline')?.remove());
   preview.addEventListener('mouseover', event => {
     const link = event.target.closest('a[href]');
-    if (link && !link.classList.contains('video-watch-link') && /^https?:/i.test(link.href)) link.title = 'Shift-click (⌘-click on Mac) to open in your browser';
+    if (!link || link.classList.contains('video-watch-link')) return;
+    const href = typeof link.href === 'string' ? link.href : link.getAttribute('href');
+    if (!/^https?:/i.test(href)) return;
+    link.setAttribute('title', link.classList.contains('thinking-map-link') ? 'Open in your browser' : 'Shift-click (⌘-click on Mac) to open in your browser');
   });
   preview.addEventListener("click", event => {
     const link = event.target.closest('a[href]');
     if (link) {
       event.preventDefault();
-      if ((link.classList.contains('video-watch-link') || event.shiftKey || event.metaKey) && /^https?:/i.test(link.href)) {
-        desktop.openWebLink?.(link.href)?.catch(error => { statusText.textContent = `Could not open link: ${error.message}`; });
+      const href = typeof link.href === 'string' ? link.href : link.getAttribute('href');
+      if ((link.matches('.video-watch-link, .thinking-map-link') || event.shiftKey || event.metaKey) && /^https?:/i.test(href)) {
+        desktop.openWebLink?.(href)?.catch(error => { statusText.textContent = `Could not open link: ${error.message}`; });
         return;
       }
     }
@@ -2856,6 +2917,52 @@ if (window.handoutDesktop) {
     if (slideOffset === undefined) insertEditorImage(imported, imported.name || 'image', start, end);
     else insertEditorImage(imported, imported.name || 'image', slideOffset, slideOffset, { asBlock: true });
   }
+  function handoutMapOffset() {
+    const bodyStart = source.value.length - withoutDocumentSettings(source.value).length;
+    const caret = Math.max(bodyStart, source.selectionEnd);
+    const lines = source.value.split('\n'), line = source.value.slice(0, caret).split('\n').length - 1;
+    for (const block of preview.querySelectorAll('.page-content > .handout-block')) {
+      const ranges = [...block.querySelectorAll('[data-source-start][data-source-end]')];
+      if (ranges.some(node => Number(node.dataset.sourceStart) <= line && line < Number(node.dataset.sourceEnd))) {
+        const end = Math.max(...ranges.map(node => Number(node.dataset.previewHtmlEnd || node.dataset.sourceEnd)));
+        return Math.min(source.value.length, lines.slice(0, end).join('\n').length + 1);
+      }
+    }
+    return Math.min(source.value.length, lines.slice(0, line + 1).join('\n').length + 1);
+  }
+  function openThinkingMapEditor(kind, { offset, diagram } = {}) {
+    if (document.querySelector('dialog[open], .app-dialog-overlay')) return;
+    const original = source.value, path = activePath, isSlide = isSlideDocument();
+    const slide = isSlide ? slideStudio.selected : null;
+    const page = preview.querySelector('.page-content');
+    const width = diagram?.clientWidth ||
+      (isSlide ? (slideStudio.deck.settings.aspect === '4:3' ? 10 : 40 / 3) * 96 - 120 : page?.clientWidth || 650);
+    const maxHeight = isSlide ? 510 : page?.clientHeight || 840;
+    let range, parsed;
+    if (diagram) {
+      const lines = original.split('\n'), first = Number(diagram.dataset.sourceStart);
+      parsed = thinkingMap.read(lines, first);
+      if (!parsed?.closed || parsed.end !== Number(diagram.dataset.sourceEnd)) return;
+      const start = lines.slice(0, first).reduce((sum, line) => sum + line.length + 1, 0);
+      range = { start, end: start + lines.slice(first, parsed.end).join('\n').length };
+    } else {
+      offset = Math.min(original.length, offset ?? (isSlide ? slideStudio.insertionOffset() : handoutMapOffset()));
+    }
+    const map = parsed?.map || thinkingMap.blank(kind);
+    const before = parsed && thinkingMap.serialize(map);
+    window.HandoutThinkingMapEditor.open({
+      map, editing: !!diagram, width, geometryOptions: { isSlide, maxHeight },
+      apply(text) {
+        if (source.disabled || activePath !== path || source.value !== original || (isSlide && slideStudio.selected !== slide)) {
+          statusText.textContent = 'The document changed. Open the Thinking Map again.';
+          return;
+        }
+        if (range) {
+          if (text !== before) replaceEditorSelection(text, text.length, range);
+        } else insertPreviewBlock(text, offset);
+      }
+    });
+  }
   async function insertContent(id, { insertion } = {}) {
     const item = window.HandoutInsert.find(id), context = insertContext();
     if (!window.HandoutInsert.applicable(item, context)) return;
@@ -2877,6 +2984,11 @@ if (window.handoutDesktop) {
         return await desktop.editInVectorLab(null, selectedFile.path);
       }
       if (item.slideSnippet) return slideStudio.insertSnippet(item.slideSnippet, insertion?.after ? offset : undefined);
+      if (item.thinkingMap) {
+        if (previewEditing.active && !previewEditing.apply({ clickAway: true })) return;
+        if (renderTimer) render();
+        return openThinkingMapEditor(item.thinkingMap, { offset: insertion ? offset : undefined });
+      }
       if (item.dialog) {
         if (mode === 'slides') slideStudio.prepareInsertion(offset);
         return openSnippetDialog(item.dialog, undefined, item.questionType,

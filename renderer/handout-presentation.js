@@ -108,15 +108,17 @@
         if (event.target.closest('.video-player')) { window.HandoutVideo.activate(event); return; }
         const link = event.target.closest('a[href]');
         if (!link) return;
-        if (link.classList.contains('video-watch-link') && !window.handoutDesktop?.openWebLink) return;
+        const direct = link.matches('.video-watch-link, .thinking-map-link');
+        if (direct && !window.handoutDesktop?.openWebLink && !link.getAttribute('href').startsWith('#')) return;
         event.preventDefault();
         const href = link.getAttribute('href');
         if (href.startsWith('#')) {
           let anchor; try { anchor = decodeURIComponent(href.slice(1)); } catch { return; }
           const target = [...pages.querySelectorAll('[data-presentation-anchor]')].find(node => node.dataset.presentationAnchor === anchor);
           if (target) viewport.scrollTop += target.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
-        } else if ((link.classList.contains('video-watch-link') || event.ctrlKey || event.metaKey) && /^https?:/i.test(link.href)) {
-          window.handoutDesktop?.openWebLink?.(link.href)?.catch(() => {});
+        } else {
+          const url = typeof link.href === 'string' ? link.href : href;
+          if ((direct || event.ctrlKey || event.metaKey) && /^https?:/i.test(url)) window.handoutDesktop?.openWebLink?.(url)?.catch(() => {});
         }
       });
       const onFullscreen = () => { if (enteredFullscreen && !document.fullscreenElement) stop(); else fit(); };

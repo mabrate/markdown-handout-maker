@@ -170,6 +170,7 @@
     const inspector = document.createElement('div'); inspector.className = 'slide-inspector'; inspector.hidden = true; inspector.setAttribute('aria-label', 'Selected slide element'); summary.after(inspector);
     let selectedElement = null, imageDimensions = new Map(), imageReady = Promise.resolve(); const dimensionCache = new Map();
     let deck, scenes = [], linkTargets = [], selected = 0, presentation, stage, presentationIndex = 0, mode = false, imageResolver, lastText, suppressPresentationJump = false;
+    let finishingPresentation = false;
     let releaseTab = false;
     function cursorSlide() {
       const line = source.value.slice(0, source.selectionStart).split('\n').length - 1;
@@ -259,6 +260,14 @@
       if (inspector.hidden) {preview.querySelectorAll('.slide-positioned-host').forEach(host=>host.classList.remove('is-selected'));return;}
       selectedElement = elementKey(element);
       preview.querySelectorAll('.slide-positioned-host').forEach(host=>{const target=scenes[selected].elements[Number(host.dataset.slideElement)];const key=elementKey(target);host.classList.toggle('is-selected',key.line===selectedElement.line && key.kind===selectedElement.kind && key.occurrence===selectedElement.occurrence);});
+      if (element.type === 'thinking-map') {
+        const diagram = preview.querySelector(`[data-thinking-map][data-source-start="${element.sourceStart}"]`);
+        const button = options.thinkingMapEditButton?.(diagram);
+        if (button) inspector.append(button);
+        inspector.hidden = !button;
+        requestAnimationFrame(fit);
+        return;
+      }
       const scene = scenes[selected];
       if (!element.qrSvg) {
         const label = document.createElement('strong');
@@ -478,6 +487,15 @@
           else if (interactive) item.dataset.previewImageOccurrence = element.mediaOccurrence || 0;
           if (element.background) { item.classList.add('slide-background'); item.style.objectFit = 'cover'; item.style.objectPosition = `${element.anchor[0] * 100}% ${element.anchor[1] * 100}%`; }
           item.addEventListener('error', () => { item.classList.add('slide-image-missing'); item.title = `Could not load ${element.src}`; if(!thumbnail){summary.hidden = false; summary.textContent = 'An image could not load. Check its relative filename before exporting.';} });
+        } else if (element.type === 'thinking-map') {
+          item = document.createElement('div');
+          item.className = 'thinking-map';
+          item.innerHTML = window.HandoutThinkingMap.markup(element.geometry, element.map.kind, { links: !thumbnail });
+          item.style.setProperty('--thinking-map-link-color', '#' + scene.theme.accent);
+          if (interactive) {
+            item.dataset.thinkingMap = element.map.kind;
+            if (window.handoutDesktop) item.title = 'Select the map to show editing controls.';
+          }
         } else if (element.type === 'shape') {
           item = document.createElement('div'); item.className = element.stroke ? 'slide-grid-card' : 'slide-background-overlay'; item.style.backgroundColor = '#' + element.color; item.style.opacity = element.opacity / 100;
           if(element.stroke){item.style.border='1px solid #'+element.stroke;item.style.boxSizing='border-box';}else item.style.pointerEvents = 'none';
@@ -769,15 +787,16 @@
     }
     function stopPresentation() { if (presentation) presentation.close(); }
     function present() {
-      if (!mode || presentation) return;
+      if (!mode || presentation || finishingPresentation) return;
       closeTemplates();
       options.beginPresentation?.();
       if (source.value !== lastText) options.refresh();
       if (!mode) return;
       window.HandoutVideo.stop(preview);
       presentationIndex = selected;
-      let enteredFullscreen = false;
-      presentation = document.createElement('dialog'); presentation.className = 'slide-presentation'; presentation.setAttribute('aria-label', 'Slideshow presentation'); presentation.setAttribute('aria-description', 'Use arrow keys or click to change slides. Escape returns to editing.'); presentation.tabIndex = -1;
+      let readyToDraw = false, enteredFullscreen = false;
+      const dialog = document.createElement('dialog');
+      presentation = dialog; dialog.className = 'slide-presentation'; dialog.setAttribute('aria-label', 'Slideshow presentation'); dialog.setAttribute('aria-description', 'Use arrow keys or click to change slides. Escape returns to editing.'); dialog.tabIndex = -1;
       stage = document.createElement('div'); stage.className = 'slide-stage';
       function draw() {
         window.HandoutVideo.stop(stage);
@@ -792,28 +811,59 @@
       stageResize.observe(stage);
       presentation.addEventListener('keydown', event => {
         event.stopPropagation();
-        if (event.target.closest('.video-player') && event.key !== 'Escape') return;
+        if (event.key === 'Escape') { event.preventDefault(); stopPresentation(); return; }
+        if (!readyToDraw) { event.preventDefault(); return; }
+        if (event.target.closest('.video-player')) return;
         if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(event.key)) { event.preventDefault(); advance(1); }
         else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(event.key)) { event.preventDefault(); advance(-1); }
         else if (event.key === 'Home') { event.preventDefault(); presentationIndex = 0; draw(); }
         else if (event.key === 'End') { event.preventDefault(); presentationIndex = scenes.length - 1; draw(); }
-        else if (event.key === 'Escape') { event.preventDefault(); stopPresentation(); }
       });
-      presentation.addEventListener('click', event => { if(event.target.closest('.video-player')){window.HandoutVideo.activate(event);return;} const link = event.target.closest('a'); if (link) { const href = link.getAttribute('href'); if (href.startsWith('#')) { event.preventDefault(); const target = window.HandoutLinks.resolve(href, linkTargets); if (target) { presentationIndex = target.slideIndex; draw(); } } else if (link.classList.contains('video-watch-link') && !window.handoutDesktop?.openWebLink) { return; } else { event.preventDefault(); if (link.classList.contains('video-watch-link') || event.ctrlKey || event.metaKey) window.handoutDesktop?.openWebLink?.(link.href); } } else advance(event.shiftKey ? -1 : 1); });
-      presentation.addEventListener('contextmenu', event => { if(event.target.closest('.video-player'))return;event.preventDefault(); advance(-1); });
+      presentation.addEventListener('click', event => {
+        if (!readyToDraw) return;
+        if (event.target.closest('.video-player')) { window.HandoutVideo.activate(event); return; }
+        const link = event.target.closest('a[href]');
+        if (!link) { advance(event.shiftKey ? -1 : 1); return; }
+        const href = link.getAttribute('href');
+        if (href.startsWith('#')) {
+          event.preventDefault();
+          const target = window.HandoutLinks.resolve(href, linkTargets);
+          if (target) { presentationIndex = target.slideIndex; draw(); }
+          return;
+        }
+        const direct = link.matches('.video-watch-link, .thinking-map-link');
+        if (direct && !window.handoutDesktop?.openWebLink) return;
+        event.preventDefault();
+        if (direct || event.ctrlKey || event.metaKey) window.handoutDesktop?.openWebLink?.(typeof link.href === 'string' ? link.href : href);
+      });
+      presentation.addEventListener('contextmenu', event => { if(event.target.closest('.video-player'))return;event.preventDefault(); if (readyToDraw) advance(-1); });
       const onFullscreen = () => { if (enteredFullscreen && !document.fullscreenElement) stopPresentation(); else fitStage(); };
       document.addEventListener('fullscreenchange', onFullscreen);
       const nativeTask = window.handoutDesktop?.setPresentation ? window.handoutDesktop.setPresentation(true) : null;
+      const browserTask = !nativeTask && !document.fullscreenElement
+        ? document.documentElement.requestFullscreen?.().then(() => { enteredFullscreen = true; })
+        : null;
       presentation.addEventListener('close', () => {
         stageResize.disconnect();
-        document.removeEventListener('fullscreenchange', onFullscreen); const old = presentation; presentation = null; stage = null;
-        if (nativeTask) nativeTask.then(() => window.handoutDesktop.setPresentation(false)).catch(() => {});
-        if (enteredFullscreen && document.fullscreenElement) document.exitFullscreen().catch(() => {});
-        window.HandoutVideo.stop(old); old.remove(); if (mode && !suppressPresentationJump) jump(Math.min(presentationIndex, deck.slides.length - 1)); suppressPresentationJump = false;
+        document.removeEventListener('fullscreenchange', onFullscreen); presentation = null; stage = null;
+        const cleanup = nativeTask ? nativeTask.catch(() => {}).then(() => window.handoutDesktop.setPresentation(false))
+          : browserTask?.then(() => { if (enteredFullscreen && document.fullscreenElement) return document.exitFullscreen(); });
+        if (cleanup) {
+          finishingPresentation = true;
+          cleanup.catch(() => {}).finally(() => { finishingPresentation = false; });
+        }
+        window.HandoutVideo.stop(dialog); dialog.remove(); if (mode && !suppressPresentationJump) jump(Math.min(presentationIndex, deck.slides.length - 1)); suppressPresentationJump = false;
       }, { once: true });
-      draw(); presentation.focus();
-      if (!nativeTask && !document.fullscreenElement) document.documentElement.requestFullscreen?.().then(() => { enteredFullscreen = true; fitStage(); }).catch(() => {});
-      nativeTask?.then(fitStage).catch(stopPresentation);
+      // Let the renderer receive the fullscreen viewport before painting any slide content.
+      const start = () => requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (presentation !== dialog || !dialog.open) return;
+        readyToDraw = true;
+        draw();
+      }));
+      dialog.focus();
+      if (nativeTask) nativeTask.then(start, () => { if (presentation === dialog) stopPresentation(); });
+      else if (browserTask) browserTask.then(start, start);
+      else start();
     }
     function render(text, resolveImage) {
       if (presentation && text !== lastText) { suppressPresentationJump = true; stopPresentation(); }
@@ -855,7 +905,7 @@
         };
         (options.afterPreviewDraft || (update => update()))(updatePreview);
       });
-      imageReady.then(() => { if(presentation && deck===parsed) { window.HandoutVideo.stop(stage); stage.replaceChildren(canvas(scenes[presentationIndex])); fitStage(); } });
+      imageReady.then(() => { if (presentation?.open && stage.firstElementChild && deck === parsed) { window.HandoutVideo.stop(stage); stage.replaceChildren(canvas(scenes[presentationIndex])); fitStage(); } });
       buildOutline();
       if (deck.warnings.length) { summary.hidden = false; summary.textContent = deck.warnings.join(' '); }
       let style = document.querySelector('#dynamic-page-size'); if (!style) { style = document.createElement('style'); style.id = 'dynamic-page-size'; document.head.append(style); }

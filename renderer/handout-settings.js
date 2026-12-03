@@ -124,7 +124,7 @@
     }
     return { start: item.start, end: item.end, text: replacement };
   }
-  function mount({ source, preview, previewPanel, edit: replace, isSlides, imageEditButton }) {
+  function mount({ source, preview, previewPanel, edit: replace, isSlides, imageEditButton, thinkingMapEditButton }) {
     const panel = document.createElement('div'); panel.className = 'handout-inspector'; panel.hidden = true; panel.setAttribute('aria-label','Handout settings');
     previewPanel.insertBefore(panel,preview);
     let targets = [], version = source.value, imageUrl;
@@ -147,6 +147,12 @@
       panel.replaceChildren();
       let imageSettings = false;
       for (const target of targets) {
+        if (target.kind === 'thinking-map') {
+          const diagram = preview.querySelector(`[data-thinking-map][data-source-start="${target.line}"]`);
+          const button = thinkingMapEditButton?.(diagram);
+          if (button) panel.append(button);
+          continue;
+        }
         const item = read(source.value,target); if (!item) continue;
         const group = document.createElement('div'); group.className = 'handout-settings-group';
         if (item.kind !== 'qr') {
@@ -223,7 +229,8 @@
       if(!mapped){build();return;}
       function add(node,kind,occurrence=0,extra={}){if(!node)return;const item={kind,line:Number(node.dataset.sourceStart),endLine:Number(node.dataset.sourceEnd),occurrence,...extra};if(read(source.value,item))targets.push(item);}
       const media=target.closest('img[data-image-path],.qr-code,.qr-code-error');
-      if (target.closest('.video-block')) add(target.closest('.video-block'), 'video');
+      if (mapped.hasAttribute('data-thinking-map')) targets.push({ kind: 'thinking-map', line: Number(mapped.dataset.sourceStart) });
+      else if (target.closest('.video-block')) add(target.closest('.video-block'), 'video');
       else if (media) {
         const kind = media.matches('img') ? 'image' : 'qr';
         const selector = kind === 'image' ? 'img[data-image-path]' : '.qr-code,.qr-code-error';

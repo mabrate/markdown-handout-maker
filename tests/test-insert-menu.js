@@ -5,7 +5,7 @@ const links = require('../renderer/internal-links');
 const markdown = require('../renderer/vendor/markdown-it.min.js')();
 
 const handout = { mode: 'handout', hasDocument: true, saved: true }, slides = { ...handout, mode: 'slides' };
-for (const id of ['image', 'drawing', 'link', 'internal-link', 'qr', 'youtube', 'video', 'heading', 'checklist', 'table', 'rubric', 'columns', 'cards']) {
+for (const id of ['image', 'drawing', 'link', 'internal-link', 'qr', 'youtube', 'video', 'heading', 'checklist', 'table', 'rubric', 'columns', 'cards', 'circle-map', 'flow-map', 'tree-map']) {
   assert(insert.applicable(insert.find(id), handout), id + ' works in handouts');
   assert(insert.applicable(insert.find(id), slides), id + ' works in slides');
 }
@@ -23,6 +23,7 @@ const menu = insert.build(slides, (command, payload) => { assert.equal(command, 
 assert.equal(menu.find(item => item.label === 'Handout Elements').enabled, false);
 assert.equal(menu.find(item => item.label === 'Slide Elements').enabled, true);
 assert.equal(menu.find(item => item.id === 'insert-internal-link').label, 'Link to Slide…');
+assert.deepEqual(menu.find(item => item.label === 'Thinking Maps').submenu.map(item => item.label), ['Circle Map…', 'Flow Map…', 'Tree Map…']);
 menu.find(item => item.label === 'Layout').submenu.find(item => item.id === 'insert-columns').click();
 const label = 'See [this]\\here', web = links.webMarkup(label, 'https://example.com/a (b)?q=test');
 assert.match(markdown.render(web), /href="https:\/\/example.com\/a%20%28b%29\?q=test"/);

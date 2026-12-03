@@ -1,9 +1,12 @@
 /* Shared slideshow parser and geometry. Handout parsing stays in app.js. */
 (function (root, factory) {
-  const api = factory(typeof module === 'object' ? require('./vendor/markdown-it.min.js') : root.markdownit, typeof module === 'object' ? require('./qr-block') : root.HandoutQr, typeof module === 'object' ? require('./video-block') : root.HandoutVideo);
+  const api = typeof module === 'object'
+    ? factory(require('./vendor/markdown-it.min.js'), require('./qr-block'), require('./video-block'), require('./thinking-map'), require('./media-sizing'))
+    : factory(root.markdownit, root.HandoutQr, root.HandoutVideo, root.HandoutThinkingMap, root.HandoutMediaSizing);
   if (typeof module === 'object') module.exports = api; else root.HandoutSlides = api;
-})(typeof window === 'object' ? window : globalThis, function (MarkdownIt, qr, video) {
+})(typeof window === 'object' ? window : globalThis, function (MarkdownIt, qr, video, thinkingMap, mediaSizing) {
   'use strict';
+  const { lengthInches } = mediaSizing;
   const markdown = new MarkdownIt({ html: false, breaks: true });
   const footerMarkdown = new MarkdownIt({ html: false, breaks: true });
   // Footer labels often include a selected trailing space, as in **Objective: **.
@@ -149,12 +152,6 @@
     const dimension = key => attributes.match(new RegExp(`(?:^|\\s)${key}=(\\d+(?:\\.\\d+)?(?:in|cm|mm|px|%))(?:\\s|$)`, 'i'))?.[1];
     return { mediaWidth: dimension('width'), mediaHeight: dimension('height'), mediaAlign: /(?:^|\s)\.float-right(?:\s|$)/i.test(attributes) ? 'right' : /(?:^|\s)\.float-left(?:\s|$)/i.test(attributes) ? 'left' : 'center' };
   }
-  function lengthInches(value, parentWidth) {
-    const match = String(value || '').match(/^((?:\d+(?:\.\d+)?|\.\d+))(in|cm|mm|px|%)$/i);
-    if (!match) return null;
-    const number = Number(match[1]), units = { in: 1, cm: 1 / 2.54, mm: 1 / 25.4, px: 1 / 96, '%': parentWidth / 100 };
-    return number > 0 && Number.isFinite(number) ? number * units[match[2].toLowerCase()] : null;
-  }
   function blocksFromMarkdown(text, sourceLines = text.split('\n').map((_, index) => index), preserveOrder = false, parsedTokens = null) {
     const location = map => map ? { sourceStart: sourceLines[map[0]], sourceEnd: sourceLines[map[1] - 1] + 1 } : {};
     const tokens = parsedTokens || (preserveOrder ? footerMarkdown : markdown).parse(text, {}), blocks = [], lists = [], itemEnds = []; let nextListId = 0;
@@ -250,6 +247,15 @@
         if (fence) { append(line); index++; continue; }
         const marker = /^:::(?:column|cell)\s*$/.test(line) ? 'column' : /^:::\s*$/.test(line) ? 'close' : null;
         if (stops.includes(marker)) { flush(); return { blocks, stop: marker }; }
+        const diagram = thinkingMap.read(lines, index);
+        if (diagram) {
+          flush();
+          warnings.push(...diagram.warnings);
+          if (!diagram.closed) warnings.push(thinkingMap.warning);
+          else blocks.push({ type: 'thinking-map', map: diagram.map, sourceStart: sourceLines[index], sourceEnd: sourceLines[diagram.end - 1] + 1 });
+          index = diagram.end;
+          continue;
+        }
         const movie = video.parse(line);
         if (movie) {
           flush();
@@ -545,11 +551,14 @@
       const mainWidth = Math.min(maxMainWidth, lengthInches(block.mediaWidth, width) || width);
       return { ...video.metrics(block, mainWidth, qrSide), maxWidth: maxMainWidth + size.w };
     }
+    const mapBox = (block, w, available = Infinity) => thinkingMap.layout(block.map, Math.max(32, w * 96),
+      { isSlide: true, maxHeight: available * 96 });
     function estimate(blocks, w) {
       return blocks.reduce((total, block) => {
         if (['background', 'positioned-text', 'footer'].includes(block.type)) return total;
         if (block.type === 'image') return total + mediaBox(block, w).h + .2;
         if (block.type === 'video') return total + videoBox(block, w).h + .2;
+        if (block.type === 'thinking-map') return total + mapBox(block, w).h / 96 + .2;
         if (block.type === 'center' || block.type === 'fit') return total + estimate(block.blocks, w);
         if (block.type === 'columns') { const sizes = columnSizes(block, w); return total + Math.max(...block.columns.map((col, i) => estimate(col, sizes[i]))) + .2; }
         if (block.type === 'list-layout') return total + listGeometry(block, w).height + .2;
@@ -591,6 +600,15 @@
           const size = videoBox(block, w, available);
           elements.push({ ...block, ...size, x, y });
           y += size.h + .2;
+        }
+        else if (block.type === 'thinking-map') {
+          const geometry = mapBox(block, w, available - .2), h = geometry.h / 96;
+          if (geometry.crowded) warnings.push('Some Circle Map labels extend below the circle. Make more room or shorten them to fit.');
+          if (geometry.dimensionWarning) warnings.push(geometry.dimensionWarning);
+          if (geometry.tooNarrow) warnings.push(thinkingMap.widthWarnings[block.map.kind]);
+          if (geometry.w > w * 96 + 1) warnings.push('Content extends beyond the map column. Increase its width.');
+          elements.push({ ...block, x, y, w, h, geometry });
+          y += h + .2;
         }
         else if (block.type === 'image') { const box = mediaBox(block, w, available); elements.push({ ...block, x: x + (w - box.w) * {left:0,center:.5,right:1}[block.mediaAlign || 'center'], y, maxWidth:w, ...box }); y += box.h + .2; }
         else if (block.type === 'table') { const h = estimate([block], w) - .22; elements.push({ ...block, x, y, w, h, fontSize: 19 * scale }); y += h + .22; }

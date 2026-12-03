@@ -15,7 +15,10 @@ const { pathToFileURL } = require('url');
    const assets=[{relative:'pond-example.svg',url:image}];
    const snapshot=()=>({path:'/work',name:'work',assets,tree:Object.keys(window.contents).map(path=>({type:'file',markdown:true,path,name:path.split('/').pop()}))});
    window.handoutDesktop={platform:'linux',onMenuCommand:callback=>window.menu=callback,openFolder:async()=>snapshot(),refreshFolder:async()=>snapshot(),readFile:async path=>window.contents[path],
-    saveFile:async(path,content)=>{window.contents[path]=content;},setDocumentMode:async(mode,theme)=>window.actions.push(['mode',mode,theme]),setPresentation:async active=>window.actions.push(['presentation',active]),
+    saveFile:async(path,content)=>{window.contents[path]=content;},setDocumentMode:async(mode,theme)=>window.actions.push(['mode',mode,theme]),setPresentation:async active=>{
+      window.actions.push(['presentation',active]);
+      if (active && window.holdFullscreen) await new Promise(resolve => { window.releaseFullscreen = resolve; });
+    },
     exportPowerPoint:async(content,path)=>{window.actions.push(['pptx',content,path,document.querySelectorAll('.slide-print-deck .slide-card').length,document.querySelectorAll('#preview .slide-card').length]);return '/tmp/deck.pptx';},
     exportPdf:async layout=>{window.actions.push(['pdf',layout,document.querySelectorAll('.slide-print-deck .slide-card').length,document.querySelectorAll('.slide-print-deck .slide-notes').length]);return '/tmp/deck.pdf';},
     readGuide:async name=>'# '+name,saveGuide:async name=>'/tmp/'+name,openWebLink:async url=>window.actions.push(['link',url])};
@@ -82,10 +85,16 @@ const { pathToFileURL } = require('url');
   assert.equal(await cards.getAttribute('data-slide-index'),'3','Undo returns to the previously selected slide');
   await page.keyboard.press('Control+Shift+z');await page.waitForFunction(()=>document.querySelectorAll('.slide-outline button[data-slide-index]').length===7);
   assert.equal(await cards.getAttribute('data-slide-index'),'5','Redo selects the inserted slide');
+  await page.evaluate(() => { window.holdFullscreen = true; });
   await page.locator('.slide-outline button[data-slide-index]').first().click();await page.getByRole('button',{name:'Present',exact:true}).click();
   const presenting=page.getByRole('dialog',{name:'Slideshow presentation'});await presenting.waitFor();
-  assert.equal(await presenting.locator('button,footer,nav,select').count(),0);assert.equal(await presenting.getAttribute('data-slide-index'),'0');assert.ok(!(await presenting.innerText()).includes('Ask students what'));
   const canvas = presenting.locator('.slide-canvas');
+  await page.waitForFunction(() => typeof window.releaseFullscreen === 'function');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await canvas.count(), 0, 'The opening slide waits for fullscreen confirmation');
+  await page.evaluate(() => { window.holdFullscreen = false; window.releaseFullscreen(); });
+  await canvas.waitFor();
+  assert.equal(await presenting.locator('button,footer,nav,select').count(),0);assert.equal(await presenting.getAttribute('data-slide-index'),'0');assert.ok(!(await presenting.innerText()).includes('Ask students what'));
   const slideFitsStage = () => {
    const stage = document.querySelector('.slide-stage');
    const slide = stage.firstElementChild.getBoundingClientRect(), bounds = stage.getBoundingClientRect();

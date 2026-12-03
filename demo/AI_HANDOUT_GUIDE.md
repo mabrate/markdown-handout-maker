@@ -95,6 +95,38 @@ Use the supported `:::checklist` block whenever the content is a checklist:
 
 Each `-` item becomes a consistent empty printed checkbox. A regular Markdown list remains a bulleted list, so it is not an acceptable substitute for a checklist.
 
+## Thinking Maps
+
+Use `:::thinking-map circle` with a `topic:` line, plain-text bullets for
+ideas, and an optional `frame:` line. Use `:::thinking-map flow` with numbered
+stages and bullets indented by three spaces for substeps.
+For a sized Circle Map, add `inner-diameter=1.5in outer-diameter=3in frame-width=5in frame-height=4in`
+to the opening line. Either frame dimension adds a Frame of Reference.
+Map labels accept ordinary Markdown web and internal links.
+
+Use `:::thinking-map tree` to classify a topic. Put `topic:` first, then
+top-level bullets for categories. Indent detail or subcategory bullets
+by two spaces under their parent. An empty bullet leaves a writing line.
+
+```markdown
+:::thinking-map flow stages-per-row=3 stage-height=0.8in substep-height=0.5in
+1. Sketch a design
+2. Build the model
+   - Cut the pieces
+   - Join the pieces
+:::row-break
+3. Test its stability
+:::
+```
+
+Substeps sit side by side and each branches from its parent stage. Set `stages-per-row` to limit
+the number of stages in a row. Put `:::row-break` before a stage to start
+a new row early and continue the arrow down to it. Set `stage-height` and
+`substep-height` as minimum box heights using `in`, `cm`, `mm`, or `px`.
+Omit these options for automatic sizing. Close each map with `:::`. Keep
+labels short and use a bare numbered stage marker such as `2.` when
+students should fill in the box.
+
 ## Questions, answer areas, and teacher answers
 
 Use a question block for questions that should be numbered automatically.

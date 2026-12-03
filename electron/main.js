@@ -1,4 +1,5 @@
 const { app, BrowserWindow, dialog, ipcMain, Menu, shell, safeStorage, nativeImage } = require('electron');
+const { once } = require('node:events');
 const fs = require('fs/promises'); const path = require('path'); const { pathToFileURL } = require('url');
 const { importImageAsset, renameImageAsset } = require('./assetImport');
 const { renameDocumentFile, deleteDocumentFile } = require('./documentFiles');
@@ -118,7 +119,15 @@ async function setPresentation(active) {
     presentationState = { fullScreen: mainWindow.isFullScreen(), menuVisible: process.platform !== 'darwin' && mainWindow.isMenuBarVisible() };
     Menu.setApplicationMenu(null);
     if (process.platform !== 'darwin') { mainWindow.setMenu(null); mainWindow.setMenuBarVisibility(false); }
-    mainWindow.setFullScreen(true);
+    if (presentationState.fullScreen) return;
+    const controller = new AbortController();
+    const fullscreen = once(mainWindow, 'enter-full-screen', {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(2000)])
+    }).catch(error => { if (error.name !== 'AbortError') throw error; });
+    try {
+      mainWindow.setFullScreen(true);
+      await fullscreen;
+    } finally { controller.abort(); }
   } else {
     const previous = presentationState; if (!previous) return;
     presentationState = null;

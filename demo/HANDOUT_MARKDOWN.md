@@ -242,6 +242,84 @@ player, and `link=false` to hide the clickable URL. With `qr=true`, use
 Print and PDF output use reference cards for enabled players and include
 enabled URLs and QR codes.
 
+## Thinking Maps
+
+Use **Insert → Thinking Maps** or the **Thinking Maps** category in the radial insert menu.
+Click a map in the preview, then choose its **Edit** button in the settings
+bar above it. You can also double-click the map or select it and press Enter.
+The map is saved as Markdown and works in handouts and slides.
+
+```markdown
+:::thinking-map circle inner-diameter=1.5in outer-diameter=3in frame-width=5in frame-height=4in
+topic: [Stable structures](https://example.com/structures)
+- Wide base
+- Bracing
+- Strong joints
+frame: What did we learn from testing our models?
+:::
+```
+
+The topic appears in the centre circle and the bullets go in the outer
+circle. The optional `frame:` adds a Frame of Reference. Set **Inner diameter**,
+**Outer diameter**, **Frame width**, and **Frame height** in the editor, or use
+the opening-line options shown above. Use `in`, `cm`, `mm`, or `px`.
+Specifying a frame dimension in Markdown adds the frame. Leave a dimension
+blank for automatic sizing. Leave the topic, ideas, or frame text blank
+to give students writing space.
+
+Use Markdown links in any map label, including Flow Map stages and substeps.
+Click `[Read the guide](https://example.com/guide)` in preview or presentation
+to open a website, or use `[Go to practice](#practice)` to jump to a heading.
+
+```markdown
+:::thinking-map flow stages-per-row=3 stage-height=0.8in substep-height=0.5in
+1. Sketch a design
+2. Build the model
+   - Cut the pieces
+   - Join the pieces
+:::row-break
+3. Test its stability
+:::
+```
+
+Numbered lines become stage boxes in order. Indent substeps with three
+spaces. They appear side by side below their parent stage, with a branch
+to each box. Large groups wrap within the stage's width. A bare stage marker
+such as `2.` or an empty substep bullet creates an empty box.
+
+- **Stages per row** (`stages-per-row`) sets how many stages fit before the arrow wraps to the next row.
+- **Start on a new row** (`:::row-break` before a stage) forces an earlier wrap. The arrow continues down to the next stage and the direction alternates between rows.
+- **Stage box height** and **Substep box height** (`stage-height` and `substep-height`) set minimum heights for the whole map. Use `in`, `cm`, `mm`, or `px`. Boxes grow to fit longer labels.
+
+Leave layout options blank in the editor or omit them in Markdown for automatic sizing. Close each map with `:::`.
+
+### Tree Maps
+
+Use a Tree Map to classify a topic. Top-level bullets become category
+headings. Indented bullets become details or subcategories. An empty
+bullet leaves a writing line for students. A new blank Tree Map starts with
+three category columns and three writing lines under each.
+
+```markdown
+:::thinking-map tree
+topic: Materials
+- Metals
+  - Steel
+  - Aluminum
+- Polymers
+  - Thermoplastics
+    - Acrylic
+  -
+- Ceramics
+  - Porcelain
+:::
+```
+
+In the editor, use **Add category** and **Add detail**. The **+** beside a
+detail lets you give it details of its own. Category columns wrap into
+another row when they need more room. Markdown links work in the topic,
+categories, and details.
+
 ## Personal Preference
 
 ### Name line at the top

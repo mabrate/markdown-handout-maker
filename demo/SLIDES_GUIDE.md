@@ -413,7 +413,7 @@ layouts.
 - **Two columns: text + image:** a title, three brief teaching points, and an image in a separate column. Replace `image.jpg` with a real lesson image.
 - **Title slide:** a large, centered title and a separate subtitle. Both are independently movable and use the current theme's text color.
 
-Right-click or Ctrl-click the slide preview to open the radial insert menu. Hover over **Text**, **Media**, **Layout**, or **Slide** for options. **Fit content** and **Footer** are in **Slide**. Press **Esc** or click outside to close the menu. Click **Present** beside **Next slide** to start the slideshow. The syntax guide is under **Help → Slide Syntax Guide**.
+Right-click or Ctrl-click the slide preview to open the radial insert menu. Hover over **Text**, **Media**, **Layout**, **Thinking Maps**, or **Slide** for options. **Fit content** and **Footer** are in **Slide**. Press **Esc** or click outside to close the menu. Click **Present** beside **Next slide** to start the slideshow. The syntax guide is under **Help → Slide Syntax Guide**.
 
 Right-click and Ctrl-click add content at the bottom of the current slide. To
 insert after an element, hover over it and click the **+** beside it. You can
@@ -513,6 +513,78 @@ Markdown tables export as native editable PowerPoint tables. Use **Insert → Te
 Slides place right-floated images at the right edge of their containing area. For text beside an image, use columns; slide text does not wrap around the bottom of a picture as handout text does. Worksheet questions, answer spaces, booklet settings, arbitrary HTML/CSS, and handout page breaks remain handout-specific. Slide boundaries use `---`.
 
 Backgrounds, overlays, and positioned text work in preview, presenting, PDF, and PowerPoint. PowerPoint keeps the cropped background image, overlay rectangle, and each text box as separate editable objects. Preview clicks still highlight the source. Out-of-bounds text produces an overflow warning; move it, change its width or size, or use **Shrink text to fit**. Automatic column creation is disabled for slides with manually positioned content.
+
+## Thinking Maps
+
+Use **Insert → Thinking Maps** or the **Thinking Maps** category in the radial insert menu.
+Click a map in the preview, then choose its **Edit** button in the settings
+bar above the slide. You can also double-click the map or select it and press Enter.
+
+```markdown
+:::thinking-map circle inner-diameter=1.5in outer-diameter=3in frame-width=5in frame-height=4in
+topic: Stable structures
+- Wide base
+- Bracing
+- Strong joints
+frame: What did we learn from testing our models?
+:::
+
+:::thinking-map flow stages-per-row=3 stage-height=0.8in substep-height=0.5in
+1. Sketch a design
+2. Build the model
+   - Cut the pieces
+   - Join the pieces
+:::row-break
+3. [Test its stability](#slide-2)
+:::
+```
+
+The Circle Map places a topic in the centre and ideas around it. The editor
+lets you specify both circle diameters and the width and height of the Frame
+of Reference. Use `in`, `cm`, `mm`, or `px`. The opening-line options shown
+above do the same in Markdown. A frame dimension adds a frame and `frame:`
+adds its text. Leave a dimension blank for automatic sizing.
+
+In a Flow Map, numbered lines become connected stages. Indent substep bullets
+with three spaces. They appear side by side with individual branches from
+their parent stage. Large groups wrap within the stage's width. Leave a stage
+or substep label blank to show an empty box.
+
+- `stages-per-row` sets the maximum number of stage boxes per row. Use `:::row-break` before a stage to start its row early. The connector turns down and the next row runs in the opposite direction.
+- `stage-height` and `substep-height` set minimum heights across the map. Use `in`, `cm`, `mm`, or `px`. Boxes grow to fit longer labels.
+
+Set these options in the map editor or in Markdown. Omit them for automatic
+sizing. Map labels and shapes stay editable in PowerPoint.
+
+Use `[link text](https://example.com)` in any map label to open a website.
+Use `[Next activity](#slide-2)` or a heading link to jump within the deck.
+Map links are included in PDF and PowerPoint exports.
+
+### Tree Maps
+
+A Tree Map classifies a topic into categories. Use `topic:` followed by a
+top-level bullet for each category. Add two more spaces of indentation per
+level of detail. Leave a bullet empty to make a writing line.
+A new blank Tree Map starts with three category columns and three writing
+lines under each.
+
+```markdown
+:::thinking-map tree
+topic: Materials
+- Metals
+  - Steel
+  - Aluminum
+- Polymers
+  - Thermoplastics
+    - Acrylic
+- Ceramics
+  - Porcelain
+:::
+```
+
+Use **Add category** and **Add detail** in the editor. Click **+** beside a
+detail to add another level. Category columns wrap when needed. Tree Map
+text, connectors, and links carry through to editable PowerPoint export.
 
 ## Fix overflowing text
 

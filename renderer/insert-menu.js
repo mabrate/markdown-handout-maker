@@ -28,6 +28,11 @@
       { id: 'wrap', label: 'Image + Text Wrap', snippet: 'wrap', format: 'handout' },
       { id: 'pagebreak', label: 'Page Break', snippet: 'pagebreak', format: 'handout' }
     ] },
+    { label: 'Thinking Maps', items: [
+      { id: 'circle-map', label: 'Circle Map…', thinkingMap: 'circle' },
+      { id: 'flow-map', label: 'Flow Map…', thinkingMap: 'flow' },
+      { id: 'tree-map', label: 'Tree Map…', thinkingMap: 'tree' }
+    ] },
     { label: 'Handout Elements', items: [
       { id: 'question', label: 'Question…', dialog: 'question', format: 'handout' },
       { id: 'multiple-choice', label: 'Multiple Choice…', dialog: 'question', questionType: 'mc', format: 'handout' },

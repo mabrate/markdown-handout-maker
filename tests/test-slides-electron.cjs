@@ -33,17 +33,37 @@ const Zip = require('jszip');
   const menus=await application.evaluate(({Menu})=>{const menu=Menu.getApplicationMenu();return {pptx:menu.items.find(i=>i.label==='File').submenu.items.find(i=>i.label==='Export PowerPoint…').enabled,question:menu.getMenuItemById('insert-question').enabled,columns:menu.getMenuItemById('insert-columns').enabled,notes:menu.getMenuItemById('insert-notes').enabled,footer:menu.getMenuItemById('insert-footer').enabled,slides:menu.items.some(item=>item.label==='Slides')};});
   assert.deepEqual(menus,{pptx:true,question:false,columns:true,notes:true,footer:true,slides:false});
   await page.screenshot({path:'/tmp/handout-slides-native-preview.png'});
+  await page.evaluate(() => {
+   window.openingSlideViewport = new Promise(resolve => {
+    const observer = new MutationObserver(() => {
+     const stage = document.querySelector('.slide-stage');
+     if (!stage?.firstElementChild) return;
+     observer.disconnect();
+     resolve([stage.clientWidth, stage.clientHeight]);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+   });
+  });
   await page.getByRole('button',{name:'Present',exact:true}).click();await page.locator('.slide-presentation').waitFor();
   await application.evaluate(async({Menu,BrowserWindow})=>{for(let n=0;n<100;n++){if(Menu.getApplicationMenu()===null&&BrowserWindow.getAllWindows()[0].isFullScreen())return;await new Promise(resolve=>setTimeout(resolve,25));}throw Error('Presentation should hide menus and enter full screen');});
   await page.waitForFunction(() => {
    const stage = document.querySelector('.slide-stage');
-   const slide = stage?.firstElementChild?.getBoundingClientRect();
-   if (!slide) return false;
+   const node = stage?.firstElementChild;
+   if (!node) return false;
+   const slide = node.getBoundingClientRect();
    const widthGap = stage.clientWidth - slide.width, heightGap = stage.clientHeight - slide.height;
-   return Math.min(widthGap, heightGap) >= -1 && Math.min(widthGap, heightGap) <= 1;
+   return Math.min(widthGap, heightGap) >= -1 && Math.min(widthGap, heightGap) <= 1 &&
+    Math.abs(slide.width / slide.height - parseFloat(node.style.width) / parseFloat(node.style.height)) < .001;
   });
   assert.equal(await page.locator('.slide-presentation').getAttribute('data-slide-index'), '0');
   assert.equal(await page.locator('.slide-presentation button,.slide-presentation footer').count(),0);
+  const fullscreenViewport = await page.locator('.slide-stage').evaluate(stage => [stage.clientWidth, stage.clientHeight]);
+  assert.deepEqual(await page.evaluate(() => window.openingSlideViewport), fullscreenViewport);
+  const presentedCanvas = page.locator('.slide-presentation .slide-canvas');
+  const openingSlideBounds = await presentedCanvas.boundingBox();
+  await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowLeft');
+  assert.equal(await page.locator('.slide-presentation').getAttribute('data-slide-index'), '0');
+  assert.deepEqual(await presentedCanvas.boundingBox(), openingSlideBounds);
   await page.evaluate(()=>window.handoutDesktop.setDocumentMode('slides','default'));
   assert.equal(await application.evaluate(({Menu})=>Menu.getApplicationMenu()===null),true);
   await page.screenshot({path:'/tmp/handout-slide-only-presentation.png'});
